@@ -1,154 +1,123 @@
-{% load static %}
 <!DOCTYPE html>
-<html>
+<html lang="pt-br">
 <head>
     <meta charset="utf-8">
+    <title>Orçamento #{{ pdf_ticket_numero }}</title>
     <style>
-        @page { size: A4 portrait; margin: 1.5cm; }
-        body { font-family: Arial, sans-serif; font-size: 11px; line-height: 1.4; color: #000; }
-
-        /* Logo */
-        .logo-container { text-align: center; margin-bottom: 10px; }
-        .logo { max-width: 120px; max-height: 60px; height: auto; width: auto; }
-
-        /* Cabeçalho */
-        .header { text-align: center; margin-bottom: 15px; padding-bottom: 8px; border-bottom: 2px solid #333; }
-        .header h1 { font-size: 16px; margin: 0; color: #333; }
-        .header p { font-size: 11px; margin: 3px 0 0 0; color: #666; }
-
-        /* Seções */
-        .section { margin-bottom: 12px; padding: 8px; border: 1px solid #ddd; border-radius: 4px; }
-        .section h3 { font-size: 12px; margin: 0 0 8px 0; color: #333; border-bottom: 1px solid #eee; padding-bottom: 3px; }
-
-        /* Informações */
-        .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-        .info-item { margin-bottom: 4px; }
-        .info-item strong { display: inline-block; width: 110px; color: #333; }
-        .info-item span { color: #555; }
-        .info-title {text-align: center;}
-
-        /* Tabela de itens */
-        .table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 10px; }
-        .table th, .table td { border: 1px solid #ddd; padding: 6px; text-align: left; }
-        .table th { background-color: #f5f5f5; font-weight: bold; }
-
-        /* Totais e observações */
-        .total { text-align: right; font-weight: bold; font-size: 12px; margin: 12px 0; padding: 8px; background-color: #f8f9fa; border: 1px solid #ddd; border-radius: 4px; }
-        .observacoes, .termos { margin: 12px 0; padding: 8px; border: 1px solid #ddd; border-radius: 4px; background-color: #f8f9fa; }
-        .termos { font-size: 10px; }
-
-        /* Assinaturas */
-        .assinaturas { margin-top: 25px; padding-top: 15px; border-top: 1px dashed #999; display: flex; justify-content: space-between; }
-        .assinatura-box { width: 45%; text-align: center; }
-        .linha-assinatura { border-top: 1px solid #000; margin: 25px 0 8px 0; }
-        .nome-assinatura { font-weight: bold; font-size: 11px; }
-        .cargo-assinatura { font-size: 10px; color: #666; }
-
-        /* Rodapé */
-        .footer { text-align: center; font-size: 9px; color: #666; margin-top: 25px; padding-top: 8px; border-top: 1px solid #eee; }
+        @page {
+            size: A4 landscape;
+            margin: 9mm;
+            @bottom-left { content: "Valores em reais (R$)"; font-family: Arial, sans-serif; font-size: 7pt; color: #5b6c80; }
+            @bottom-right { content: "Página " counter(page) " de " counter(pages); font-family: Arial, sans-serif; font-size: 7pt; color: #5b6c80; }
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: Arial, "DejaVu Sans", sans-serif; font-size: 8.5pt; line-height: 1.3; color: #18283b; }
+        .orcamento-documento + .orcamento-documento { break-before: page; page-break-before: always; }
+        .document-header { border-top: 3pt solid #07559b; padding-top: 2mm; margin-bottom: 2mm; }
+        .document-heading { display: table; width: 100%; margin-bottom: 1.5mm; }
+        .document-logo { display: table-cell; width: 29mm; padding-right: 4mm; vertical-align: middle; }
+        .document-logo img { display: block; width: 25mm; height: 14mm; object-fit: contain; }
+        .document-heading h1 { display: table-cell; vertical-align: middle; margin: 0; color: #06447e; font-size: 14pt; font-weight: 700; letter-spacing: .3pt; }
+        .document-ref { display: table-cell; text-align: right; vertical-align: middle; color: #526b85; font-size: 8.5pt; }
+        .identificacao { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        .identificacao th, .identificacao td { border: .5pt solid #b9cbdc; padding: 1mm 2mm; vertical-align: middle; overflow-wrap: anywhere; }
+        .identificacao th { text-align: left; color: #174e7d; background: #edf4fb; font-size: 8pt; font-weight: 700; }
+        .identificacao td { color: #18283b; font-size: 8.5pt; min-height: 5mm; }
+        .data-base-caption { display: block; color: #697c8f; font-size: 7pt; font-weight: 400; margin-top: .5mm; }
+        .planilha-orcamento { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        .planilha-orcamento th, .planilha-orcamento td { border: .45pt solid #b6c8d9; padding: .8mm 1.2mm; vertical-align: middle; overflow-wrap: anywhere; }
+        .planilha-orcamento thead { display: table-header-group; }
+        .planilha-orcamento thead th { color: #123f68; background: #dcebf8; text-align: center; font-size: 8pt; font-weight: 700; line-height: 1.2; }
+        .planilha-orcamento thead tr:last-child th { background: #edf4fb; font-size: 8pt; }
+        .planilha-orcamento tr { break-inside: avoid; page-break-inside: avoid; }
+        .planilha-orcamento .grupo-titulo { break-after: avoid; page-break-after: avoid; }
+        .planilha-orcamento .grupo-titulo th { padding-top: 1mm; padding-bottom: 1mm; color: #fff; background: #07559b; border-color: #07559b; font-size: 8.5pt; font-weight: 700; text-transform: uppercase; }
+        .grupo-titulo .grupo-nome { text-align: left; }
+        .planilha-orcamento .grupo-titulo .dinheiro { font-size: 8.2pt; text-transform: none; }
+        .item-numero, .unidade { text-align: center; }
+        .descricao { text-align: left; white-space: pre-line; }
+        .quantidade, .dinheiro { text-align: right; font-variant-numeric: tabular-nums; }
+        .planilha-orcamento .dinheiro { font-size: 8.2pt; }
+        .total-orcamento { break-before: avoid; page-break-before: avoid; }
+        .planilha-orcamento .total-orcamento td { padding-top: 1.3mm; padding-bottom: 1.3mm; color: #fff; background: #07559b; border-color: #07559b; font-weight: 700; font-size: 9pt; }
+        .total-label { text-align: left; }
+        .empty-row td { height: 12mm; text-align: center; color: #687c91; }
+        .rounding-note { margin: 2mm 0 0; color: #60758b; font-size: 7.5pt; break-before: avoid; }
+        .parcial-note { margin-top: 2.5mm; padding: 2mm 2.5mm; border: .6pt solid #b3c9de; background: #f3f7fb; font-size: 8pt; line-height: 1.4; break-inside: avoid; }
+        .parcial-note strong { color: #174e7d; }
+        .observacoes { margin-top: 2mm; font-size: 8.2pt; line-height: 1.4; overflow-wrap: anywhere; }
+        .observacoes h2 { margin: 0 0 1mm; color: #174e7d; font-size: 8pt; font-weight: 700; }
+        .observacoes p { margin: 0; white-space: pre-line; }
+        .assinatura { margin-top: .5mm; padding-top: 12mm; break-inside: avoid; page-break-inside: avoid; }
+        .assinatura-campo { width: 110mm; text-align: center; overflow-wrap: anywhere; }
+        .assinatura-linha { border-top: .6pt solid #6d8093; }
+        .assinatura-nome { color: #18283b; font-weight: 700; }
+        .assinatura-label { margin: 1mm 0 0; color: #526b85; font-size: 8pt; }
     </style>
 </head>
 <body>
-    <!-- Logo -->
-    <div class="logo-container">
-        {% if has_logo %}
-        <img src="{% static 'img/logo-mediata-5.1.png' %}" alt="Logo" class="logo">
-        {% endif %}
-    </div>
+    {% for documento in pdf_orcamentos %}
+    {% with pdf_cabecalho=documento.pdf_cabecalho pdf_grupos=documento.pdf_grupos pdf_totais=documento.pdf_totais pdf_parcial=documento.pdf_parcial pdf_orcamento_descricao=documento.pdf_orcamento_descricao %}
+    <section class="orcamento-documento">
+    <header class="document-header">
+        <div class="document-heading">{% if pdf_logo_data_uri %}<div class="document-logo"><img src="{{ pdf_logo_data_uri }}" alt="Logo da empresa"></div>{% endif %}<h1>ORÇAMENTO</h1><span class="document-ref">Orçamento #{{ documento.referencia_orcamento.id }} · Ticket #{{ pdf_ticket_numero }}</span></div>
+        <table class="identificacao" aria-label="Identificação do orçamento">
+            <colgroup><col style="width: 11%;"><col style="width: 54%;"><col style="width: 17%;"><col style="width: 18%;"></colgroup>
+            <tbody>
+                <tr><th scope="row">OBRA</th><td>{{ pdf_cabecalho.obra|default_if_none:"" }}</td><th scope="row">DATA BASE<span class="data-base-caption">{{ pdf_cabecalho.data_base_rotulo|default_if_none:"" }}</span></th><td>{{ pdf_cabecalho.data_base|date:"d/m/Y" }}</td></tr>
+                <tr><th scope="row">LOCAL</th><td>{{ pdf_cabecalho.local|default_if_none:"" }}</td><th scope="row">ÁREA CONSTRUÍDA</th><td></td></tr>
+                <tr><th scope="row">FORNECEDOR</th><td>{{ pdf_cabecalho.fornecedor|default_if_none:"" }}</td><th scope="row">ÁREA DO SALÃO</th><td></td></tr>
+            </tbody>
+        </table>
+    </header>
 
-    <!-- Cabeçalho -->
-    <div class="header">
-        <h1>ORÇAMENTO #{{ ticket.ticket }}</h1>
-        <p>{{ orcamento.descricao }}</p>
-    </div>
-
-    <!-- Empresa e Cliente -->
-    <div class="section">
-        <div class="info-grid">
-            <div>
-                <h3>EMPRESA CONTRATADA</h3>
-                <div class="info-item"><strong>Nome:</strong> <span>{{ empresa.nome }}</span></div>
-                <div class="info-item"><strong>Endereço:</strong> <span>{{ empresa.endereco }}</span></div>
-                <div class="info-item"><strong>Telefone:</strong> <span>{{ empresa.telefone }}</span></div>
-                <div class="info-item"><strong>Email:</strong> <span>{{ empresa.email }}</span></div>
-            </div>
-            <div>
-                <h3>CLIENTE</h3>
-                <div class="info-item"><strong>Nome:</strong> <span>{{ ticket.cliente.nome_razao_social|default:"Não informado" }}</span></div>
-                <div class="info-item"><strong>CPF/CNPJ:</strong> <span>{{ ticket.cliente.cpf_cnpj|default:"Não informado" }}</span></div>
-                <div class="info-item"><strong>Endereço:</strong> <span>{{ ticket.cliente.endereco|default:"Não informado" }}</span></div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Colaborador e Operador -->
-    <div class="section">
-        <div class="info-grid">
-            <div>
-                <h3>COLABORADOR</h3>
-                <span>{{ ticket.colaborador.nome_completo|default:"Não informado" }}</span>
-            </div>
-            <div>
-                <h3>OPERADOR</h3>
-                <span>{{ user.get_full_name|default:user.username }}</span>
-            </div>
-        </div>
-    </div>
-
-    <!-- Itens -->
-    <h3 class="info-title">ORÇAMENTO</h3>
-    <table class="table">
+    <table class="planilha-orcamento" aria-label="Planilha de itens do orçamento">
+        <colgroup>
+            <col style="width: 4%;"><col style="width: 26%;"><col style="width: 5%;"><col style="width: 7%;">
+            <col style="width: 8%;"><col style="width: 8%;"><col style="width: 8%;">
+            <col style="width: 8%;"><col style="width: 8%;"><col style="width: 8%;"><col style="width: 10%;">
+        </colgroup>
         <thead>
-            <tr>
-                <th>#</th>
-                <th>Descrição</th>
-                <th>Unid</th>
-                <th>Qtd</th>
-                <th>Valor Unit.</th>
-                <th>Subtotal</th>
-            </tr>
+            <tr><th rowspan="2" scope="col">Item</th><th rowspan="2" scope="col">Descrição</th><th rowspan="2" scope="col">Unid.</th><th rowspan="2" scope="col">Quant.</th><th colspan="3" scope="colgroup">Preço unitário (R$)</th><th colspan="3" scope="colgroup">Subtotais (R$)</th><th rowspan="2" scope="col">Totais (R$)</th></tr>
+            <tr><th scope="col">Material</th><th scope="col">Mão de obra</th><th scope="col">Outros</th><th scope="col">Material</th><th scope="col">Mão de obra</th><th scope="col">Outros</th></tr>
         </thead>
-        <tbody>
-            {% for item in itens_orcamento %}
-            <tr>
-                <td>{{ forloop.counter }}</td>
-                <td>{{ item.item.insumo }}</td>
-                <td>{{ item.item.unidade }}</td>
-                <td>{{ item.quant|floatformat:2 }}</td>
-                <td>R$ {{ item.item.valor_unit|floatformat:2 }}</td>
-                <td>R$ {{ item.subtotal_calculado|floatformat:2 }}</td>
+        {% for grupo in pdf_grupos %}
+        <tbody class="grupo-orcamento">
+            <tr class="grupo-titulo"><th class="item-numero" scope="row">{{ grupo.numero }}</th><th class="grupo-nome" colspan="6" scope="rowgroup">{{ grupo.titulo }}{% if grupo.parcial %} (PARCIAL){% endif %}</th><th class="dinheiro">{% if grupo.total_material is not None %}{{ grupo.total_material|floatformat:"2g" }}{% endif %}</th><th class="dinheiro">{% if grupo.total_mao_obra is not None %}{{ grupo.total_mao_obra|floatformat:"2g" }}{% endif %}</th><th class="dinheiro">{% if grupo.total_outros is not None %}{{ grupo.total_outros|floatformat:"2g" }}{% endif %}</th><th class="dinheiro">{% if grupo.total is not None %}{{ grupo.total|floatformat:"2g" }}{% endif %}</th></tr>
+            {% for linha in grupo.linhas %}
+            <tr class="item-orcamento">
+                <td class="item-numero">{{ linha.numero }}</td>
+                <td class="descricao">{{ linha.descricao|default_if_none:"" }}</td>
+                <td class="unidade">{{ linha.unidade|default_if_none:"" }}</td>
+                <td class="quantidade">{% if linha.quantidade is not None %}{{ linha.quantidade|floatformat:"2g" }}{% endif %}</td>
+                <td class="dinheiro">{% if linha.unit_material is not None %}{{ linha.unit_material|floatformat:"2g" }}{% endif %}</td>
+                <td class="dinheiro">{% if linha.unit_mao_obra is not None %}{{ linha.unit_mao_obra|floatformat:"2g" }}{% endif %}</td>
+                <td class="dinheiro">{% if linha.unit_outros is not None %}{{ linha.unit_outros|floatformat:"2g" }}{% endif %}</td>
+                <td class="dinheiro">{% if linha.subtotal_material is not None %}{{ linha.subtotal_material|floatformat:"2g" }}{% endif %}</td>
+                <td class="dinheiro">{% if linha.subtotal_mao_obra is not None %}{{ linha.subtotal_mao_obra|floatformat:"2g" }}{% endif %}</td>
+                <td class="dinheiro">{% if linha.subtotal_outros is not None %}{{ linha.subtotal_outros|floatformat:"2g" }}{% endif %}</td>
+                <td class="dinheiro">{% if linha.total is not None %}{{ linha.total|floatformat:"2g" }}{% endif %}</td>
             </tr>
             {% endfor %}
+
         </tbody>
+        {% empty %}
+        <tbody><tr class="empty-row"><td colspan="11">Nenhum item cadastrado neste orçamento.</td></tr></tbody>
+        {% endfor %}
+        <tbody><tr class="total-orcamento"><td colspan="7" class="total-label">TOTAL{% if pdf_parcial %} PARCIAL{% else %} DO ORÇAMENTO{% endif %}</td><td class="dinheiro">{% if pdf_totais.total_material is not None %}{{ pdf_totais.total_material|floatformat:"2g" }}{% endif %}</td><td class="dinheiro">{% if pdf_totais.total_mao_obra is not None %}{{ pdf_totais.total_mao_obra|floatformat:"2g" }}{% endif %}</td><td class="dinheiro">{% if pdf_totais.total_outros is not None %}{{ pdf_totais.total_outros|floatformat:"2g" }}{% endif %}</td><td class="dinheiro">{% if pdf_totais.total is not None %}{{ pdf_totais.total|floatformat:"2g" }}{% endif %}</td></tr></tbody>
     </table>
 
-    <div class="total">
-        VALOR TOTAL: R$ {{ total_itens|floatformat:2 }} | ({{ texto_por_extenso }})
-    </div>
-
-    <!-- Observações -->
-    <div class="observacoes">
-        <p>{{ orcamento.descricao|default:"Nenhuma observação adicional." }}</p>
-    </div>
-
-    <!-- Assinaturas -->
-    <div class="assinaturas">
-        <div class="assinatura-box">
-            <div class="linha-assinatura"></div>
-            <div class="nome-assinatura">________________________________</div>
-            <div class="cargo-assinatura">Assinatura</div>
+    <p class="rounding-note">Totais calculados antes do arredondamento para exibição.</p>
+    {% if pdf_parcial %}<div class="parcial-note"><strong>ORÇAMENTO PARCIAL.</strong> Há itens sem preço informado. Os totais consideram apenas os valores conhecidos; campos vazios não representam zero.</div>{% endif %}
+    {% if pdf_orcamento_descricao %}<section class="observacoes"><h2>OBSERVAÇÕES</h2><p>{{ pdf_orcamento_descricao }}</p></section>{% endif %}
+    <section class="assinatura" aria-label="Assinatura do responsável pelo orçamento">
+        <div class="assinatura-campo">
+            <div class="assinatura-linha"></div>
+            <p class="assinatura-label">{% if pdf_responsavel_nome %}<span class="assinatura-nome">{{ pdf_responsavel_nome }}</span> · {% endif %}Responsável / Operador</p>
         </div>
-        <div class="assinatura-box">
-            <div class="linha-assinatura"></div>
-            <div class="nome-assinatura">________________________________</div>
-            <div class="cargo-assinatura">Assinatura</div>
-        </div>
-    </div>
-
-    <!-- Rodapé -->
-    <div class="footer">
-        {{ empresa.nome }} - {{ empresa.telefone }}<br>
-        Documento gerado em: {{ data_emissao }}
-    </div>
+    </section>
+    </section>
+    {% endwith %}
+    {% endfor %}
 </body>
 </html>

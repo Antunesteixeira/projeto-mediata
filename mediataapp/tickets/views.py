@@ -2,7 +2,10 @@ from decimal import Decimal
 import json
 import uuid
 from django.utils import timezone
+from django.utils.text import slugify
+from django.utils.cache import patch_vary_headers
 from django.views.decorators.http import require_POST, require_http_methods
+from django.views.decorators.cache import never_cache
 
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
@@ -24,23 +27,23 @@ from .access import (
 )
 from django.core.exceptions import PermissionDenied, ValidationError
 
-from django.http import HttpResponse, HttpResponseBadRequest, Http404
+from django.http import HttpResponse, HttpResponseBadRequest, Http404, JsonResponse
 
 from .models import Ticket, Orcamento, ItemOrcamento, Insumos, HistoricoTicket, Pagamentos, Anexo, Recebimentos
 from .forms import OrcamentoForm, ItemOrcamentoForm, TicketForm, PagamentoForm, AnexoForm, RecebimentosForm, EditarRecebimentoForm, AssinanteTicketForm
+from .forms import EditarQuantidadeItemOrcamentoForm
+from .orcamento_pdf import bloquear_recursos_externos, montar_contexto_orcamentos_pdf
 
 from django.db.models import ProtectedError
 
-from django.db import IntegrityError
+from django.db import DataError, IntegrityError
 
 import os
 from django.conf import settings
 
 from django.template.loader import get_template
-from datetime import datetime
 
 from weasyprint import HTML
-from num2words import num2words
 
 
 def _salvar_total_orcamento(orcamento):
@@ -351,9 +354,11 @@ def exibirticket(request, key):
     
     if itens_orcamento:
         for item in itens_orcamento:
+            if item.item is None:
+                continue
             tipo = item.item.tipo
             if tipo in resumo_pagamentos:
-                resumo_pagamentos[tipo]['total_orcado'] += item.subtotal
+                resumo_pagamentos[tipo]['total_orcado'] += item.subtotal or Decimal('0')
     
     if list_pagamento:
         for pagamento in list_pagamento:
@@ -527,6 +532,47 @@ def deletar_ticket(request, key):
     except ProtectedError:
         messages.error(request, "Não foi possível deletar o ticket porque há objetos relacionados protegendo-o.")
     return redirect('index-tickets') 
+
+@login_required
+@never_cache
+@require_POST
+def editar_quantidade_itemorcamento(request, id, key):
+    ticket = ticket_de_financeiro(request, key=key)
+    original = get_object_or_404(
+        ItemOrcamento, pk=id, orcamento__ticket_orcamento=ticket,
+        item__empresa_id=ticket.empresa_id,
+    )
+    try:
+        with transaction.atomic():
+            # Adição, edição e exclusão serializam os totais pelo mesmo orçamento.
+            orcamento = get_object_or_404(
+                Orcamento.objects.select_for_update(),
+                pk=original.orcamento_id, ticket_orcamento=ticket,
+            )
+            item = get_object_or_404(
+                ItemOrcamento, pk=original.pk, orcamento=orcamento,
+                item__empresa_id=ticket.empresa_id,
+            )
+            form = EditarQuantidadeItemOrcamentoForm(request.POST, instance=item)
+            if not form.is_valid():
+                return JsonResponse({
+                    'ok': False, 'mensagem': 'Confira a quantidade informada.',
+                    'errors': form.errors.get_json_data(),
+                }, status=400)
+            item.quant = form.cleaned_data['quant']
+            item.save(update_fields=['quant'])
+            _salvar_total_orcamento(orcamento)
+    except DataError:
+        return JsonResponse({
+            'ok': False,
+            'mensagem': 'Essa quantidade ultrapassa o valor máximo permitido para o orçamento.',
+        }, status=400)
+    messages.success(request, 'Quantidade do insumo atualizada com sucesso!')
+    return JsonResponse({
+        'ok': True, 'mensagem': 'Quantidade do insumo atualizada com sucesso!',
+        'redirect_url': reverse('exibir-ticket', kwargs={'key': ticket.key}) + '#itens-orcamento',
+    })
+
 
 @login_required
 @require_POST
@@ -784,77 +830,21 @@ def delete_comprovante(request, id, key):
     return redirect('exibir-ticket', key=key)
 
 @login_required
+@require_http_methods(['GET', 'HEAD'])
 def gerar_pdf_orcamento(request, ticket_id):
     ticket = ticket_de_financeiro(request, pk=ticket_id)
-    try:
-        # Pega a primeira empresa cadastrada
-        empresa = ticket.empresa
-        if not empresa:
-            empresa_dict = {
-                'nome': 'Sua Empresa',
-                'endereco': 'Endereço da Empresa',
-                'telefone': '(00) 0000-0000',
-                'email': 'contato@empresa.com',
-                'cnpj': '00.000.000/0001-00'
-            }
-        else:
-            empresa_dict = {
-                'nome': empresa.nome_fantasia,
-                'endereco': getattr(empresa, 'endereco', ''),
-                'telefone': getattr(empresa, 'telefone', ''),
-                'email': getattr(empresa, 'email', ''),
-                'cnpj': getattr(empresa, 'cnpj', '')
-            }
-
-        orcamento = get_object_or_404(Orcamento.objects.filter(ticket_orcamento=ticket).order_by("pk"))
-        itens_orcamento = ItemOrcamento.objects.filter(orcamento=orcamento)
-
-        # Calcular subtotal para cada item e total geral
-        total_itens = 0
-        for item in itens_orcamento:
-            item.subtotal_calculado = item.quant * item.item.valor_unit
-            total_itens += item.subtotal_calculado
-
-        # Converter total para Decimal e gerar texto por extenso em reais e centavos
-        total_itens = Decimal(total_itens).quantize(Decimal('0.01'))
-        reais = int(total_itens)
-        centavos = int((total_itens - reais) * 100)
-
-        if centavos > 0:
-            texto_por_extenso = f"{num2words(reais, lang='pt-br').capitalize()} reais e {num2words(centavos, lang='pt-br')} centavos"
-        else:
-            texto_por_extenso = f"{num2words(reais, lang='pt-br').capitalize()} reais"
-
-        context = {
-            'empresa': empresa_dict,
-            'ticket': ticket,
-            'orcamento': orcamento,
-            'itens_orcamento': itens_orcamento,
-            'total_itens': total_itens,
-            'data_emissao': datetime.now().strftime("%d/%m/%Y %H:%M"),
-            'logo_path': 'img/logo-mediata-5.1.png',
-            'has_logo': True,
-            'MEDIA_URL': settings.MEDIA_URL,
-            'texto_por_extenso': texto_por_extenso,
-            'user': request.user,
-        }
-
-        template_path = 'tickets/orcamento_pdf.html'
-        template = get_template(template_path)
-        html = template.render(context)
-
-        # Gerar PDF com WeasyPrint
-        pdf_file = HTML(string=html, base_url=request.build_absolute_uri('/')).write_pdf()
-
-        response = HttpResponse(pdf_file, content_type='application/pdf')
-        response['Content-Disposition'] = f'attachment; filename="orcamento_{ticket.ticket}.pdf"'
-
-        return response
-
-    except Ticket.DoesNotExist:
-        return HttpResponse('Ticket não encontrado')
-    except Orcamento.DoesNotExist:
-        return HttpResponse('Orçamento não encontrado para este ticket')
+    orcamentos = list(Orcamento.objects.filter(ticket_orcamento=ticket).order_by('pk'))
+    if not orcamentos:
+        raise Http404('Orçamento não encontrado para este ticket.')
+    context = montar_contexto_orcamentos_pdf(ticket, orcamentos)
+    html = get_template('tickets/orcamento_pdf.html').render(context)
+    pdf = HTML(string=html, url_fetcher=bloquear_recursos_externos).write_pdf()
+    response = HttpResponse(pdf, content_type='application/pdf')
+    filename = slugify(ticket.ticket) or str(ticket.key)
+    response['Content-Disposition'] = f'attachment; filename="orcamento_{filename}.pdf"'
+    response['Cache-Control'] = 'private, no-store'
+    patch_vary_headers(response, ('Cookie',))
+    return response
 
 @login_required
 @require_POST

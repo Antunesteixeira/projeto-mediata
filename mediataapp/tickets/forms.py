@@ -1,3 +1,4 @@
+from decimal import Decimal
 from datetime import datetime
 from django import forms
 from django.utils import timezone
@@ -220,6 +221,24 @@ class ItemOrcamentoForm(forms.ModelForm):
                 'min': '0'
             }),
         }
+
+class EditarQuantidadeItemOrcamentoForm(forms.ModelForm):
+    quant = forms.DecimalField(
+        label='Quantidade', min_value=Decimal('0.01'), max_digits=10,
+        decimal_places=2, localize=True,
+        widget=forms.TextInput(attrs={'class': 'form-control', 'inputmode': 'decimal'}),
+        error_messages={
+            'required': 'Informe a quantidade.',
+            'invalid': 'Informe uma quantidade válida, como 2,50.',
+            'min_value': 'A quantidade deve ser maior que zero.',
+            'max_decimal_places': 'Use no máximo duas casas decimais.',
+        },
+    )
+
+    class Meta:
+        model = ItemOrcamento
+        fields = ['quant']
+
 
 class FinanceiroFormMixin:
     """Valida novas movimentações sem atribuir datas ao histórico desconhecido."""

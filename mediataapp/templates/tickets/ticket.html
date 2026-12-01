@@ -1,5 +1,5 @@
 {% extends '_layout/base.html' %}
-{% load static theme_assets %}
+{% load static theme_assets l10n %}
 
 {% block extra_css %}{% if pode_operar_tickets %}<link rel="stylesheet" href="{% theme_asset 'ticket-whatsapp.css' %}">{% endif %}{% endblock %}
 
@@ -255,7 +255,7 @@
       </div>
 
       <!-- Tabela de Itens -->
-      <h6 class="text-muted mb-3"><i class="bi bi-list-check me-1"></i>Itens do Orçamento</h6>
+      <h6 class="text-muted mb-3" id="itens-orcamento" tabindex="-1" style="scroll-margin-top: 5rem;"><i class="bi bi-list-check me-1"></i>Itens do Orçamento</h6>
       {% if itens_orcamento %}
         <div class="table-responsive mb-3">
           <table class="table data-table">
@@ -282,7 +282,7 @@
                     </button></form>
                     {{ item.item }}
                   </td>
-                  <td>{{ item.quant|floatformat:2 }}</td>
+                  <td><div class="d-inline-flex align-items-center gap-2 text-nowrap"><span>{{ item.quant|floatformat:2 }}</span>{% if item.item and item.item.empresa_id == ticket.empresa_id %}<button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editarQuantidadeItemModal" data-item-nome="{{ item.item }}" data-quant="{{ item.quant|unlocalize }}" data-url="{% url 'editar-quantidade-item' id=item.pk key=ticket.key %}" title="Editar quantidade" aria-label="Editar quantidade de {{ item.item }}"><i class="bi bi-pencil" aria-hidden="true"></i></button>{% endif %}</div></td>
                   <td>{{ item.item.unidade }}</td>
                   <td>R$ {{ item.item.valor_unit }}</td>
                   <td>
@@ -807,6 +807,26 @@
 <!-- Modais -->
 
 {% if pode_acessar_financeiro %}
+<div class="modal fade" id="editarQuantidadeItemModal" tabindex="-1" aria-labelledby="editarQuantidadeItemTitulo" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form id="editarQuantidadeItemForm" method="post" novalidate>
+        {% csrf_token %}
+        <div class="modal-header"><h2 class="modal-title fs-5" id="editarQuantidadeItemTitulo">Editar quantidade</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar" data-quantidade-close></button></div>
+        <div class="modal-body">
+          <p class="small text-muted mb-3">Insumo: <strong id="editarQuantidadeItemNome" class="text-break"></strong></p>
+          <div class="alert alert-danger small" id="editarQuantidadeItemMensagem" role="alert" hidden></div>
+          <label class="form-label" for="editarQuantidadeItemQuant">Quantidade</label>
+          <input type="text" inputmode="decimal" name="quant" id="editarQuantidadeItemQuant" class="form-control" required aria-describedby="editarQuantidadeItemAjuda editarQuantidadeItemErro">
+          <div class="form-text" id="editarQuantidadeItemAjuda">Use vírgula ou ponto para até duas casas decimais. Quantidade mínima: 0,01.</div>
+          <div class="invalid-feedback" id="editarQuantidadeItemErro" role="alert"></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-quantidade-close>Cancelar</button><button type="submit" class="btn btn-primary" id="editarQuantidadeItemSalvar">Salvar quantidade</button></div>
+      </form>
+    </div>
+  </div>
+</div>
+
 <!-- Orçamento -->
 <div class="modal fade" id="ModalOrcamento" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog">
@@ -1262,4 +1282,81 @@ document.addEventListener('DOMContentLoaded', function() {
 {% endblock %}
 
 
-{% block extra_js %}{% if pode_operar_tickets %}<script src="{% theme_asset 'ticket-whatsapp.js' %}" defer></script>{% endif %}{% endblock %}
+{% block extra_js %}
+{% if pode_operar_tickets %}<script src="{% theme_asset 'ticket-whatsapp.js' %}" defer></script>{% endif %}
+{% if pode_acessar_financeiro %}
+<script>
+(function () {
+  'use strict';
+  const modal = document.getElementById('editarQuantidadeItemModal');
+  if (!modal) return;
+  const form = document.getElementById('editarQuantidadeItemForm');
+  const input = document.getElementById('editarQuantidadeItemQuant');
+  const name = document.getElementById('editarQuantidadeItemNome');
+  const error = document.getElementById('editarQuantidadeItemErro');
+  const message = document.getElementById('editarQuantidadeItemMensagem');
+  const save = document.getElementById('editarQuantidadeItemSalvar');
+  const closeButtons = modal.querySelectorAll('[data-quantidade-close]');
+  const csrf = form.querySelector('[name="csrfmiddlewaretoken"]').value;
+  let url = null, busy = false, navigating = false;
+  const generic = 'Não foi possível confirmar a alteração. Atualize o ticket para conferir antes de tentar novamente.';
+  function setBusy(value) {
+    busy = value;
+    save.disabled = value || !url;
+    input.disabled = value;
+    closeButtons.forEach(button => { button.disabled = value; });
+    save.textContent = value ? 'Salvando…' : 'Salvar quantidade';
+    modal.setAttribute('aria-busy', String(value));
+  }
+  function clearErrors() {
+    message.hidden = true; message.textContent = ''; error.textContent = '';
+    input.classList.remove('is-invalid'); input.removeAttribute('aria-invalid');
+  }
+  function showMessage(value) { message.textContent = value; message.hidden = false; }
+  modal.addEventListener('show.bs.modal', function (event) {
+    clearErrors(); navigating = false; url = null;
+    const button = event.relatedTarget;
+    name.textContent = button ? button.dataset.itemNome || '' : '';
+    input.value = button ? button.dataset.quant || '' : '';
+    try {
+      const target = new URL(button.dataset.url, window.location.origin);
+      if (target.origin === window.location.origin) url = target.href;
+    } catch (ignored) {}
+    if (!url) showMessage('Não foi possível editar este item. Atualize o ticket e tente novamente.');
+    setBusy(false);
+  });
+  modal.addEventListener('shown.bs.modal', function () { input.focus(); input.select(); });
+  modal.addEventListener('hide.bs.modal', function (event) { if (busy) event.preventDefault(); });
+  form.addEventListener('submit', async function (event) {
+    event.preventDefault();
+    if (busy || !url) return;
+    clearErrors();
+    const body = new URLSearchParams({quant: input.value});
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 20000);
+    setBusy(true);
+    try {
+      const response = await fetch(url, {method:'POST', credentials:'same-origin', cache:'no-store', redirect:'error', headers:{'Accept':'application/json', 'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8', 'X-CSRFToken':csrf}, body:body.toString(), signal:controller.signal});
+      let data = null;
+      try { data = await response.json(); } catch (ignored) {}
+      if (response.ok && data && data.ok === true && typeof data.redirect_url === 'string') {
+        const target = new URL(data.redirect_url, window.location.origin);
+        if (target.origin !== window.location.origin) throw new Error();
+        navigating = true;
+        window.history.replaceState(null, '', target.href);
+        window.location.reload();
+      } else if (response.status === 400 && data) {
+        const errors = data.errors && Array.isArray(data.errors.quant) ? data.errors.quant : [];
+        const text = errors.map(item => typeof item.message === 'string' ? item.message : '').filter(Boolean).join(' ');
+        if (text) { error.textContent = text; input.classList.add('is-invalid'); input.setAttribute('aria-invalid', 'true'); }
+        showMessage(typeof data.mensagem === 'string' ? data.mensagem : 'Revise a quantidade informada.');
+      } else {
+        showMessage(response.status === 403 || response.status === 404 ? 'Não foi possível editar este item. Atualize o ticket e verifique seu acesso.' : generic);
+      }
+    } catch (ignored) { showMessage(generic); }
+    finally { window.clearTimeout(timeout); if (!navigating) setBusy(false); }
+  });
+}());
+</script>
+{% endif %}
+{% endblock %}
