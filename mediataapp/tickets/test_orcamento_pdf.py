@@ -20,11 +20,12 @@ from weasyprint import HTML
 from clientes.models import Cliente
 from insumos.models import Insumos
 from usuarios.test_helpers import criar_empresa, vincular_usuario
-from .models import ItemOrcamento, Orcamento, Ticket
+from .models import ItemOrcamento, Orcamento, Pagamentos, Ticket
 from .orcamento_pdf import (
     bloquear_recursos_externos, montar_contexto_orcamento_pdf,
     montar_contexto_orcamentos_pdf,
 )
+from .reports import ticket_report
 
 
 class LinhasPlanilha(HTMLParser):
@@ -209,6 +210,14 @@ class OrcamentoPDFTests(TestCase):
         self.assertEqual(context['pdf_totais']['total_outros'].quantize(centavos), outros.quantize(centavos))
         self.assertEqual(self.snapshot(), antes)
 
+    def test_pdf_completo_arredonda_fracoes_de_centavo_como_planilha(self):
+        report = ticket_report(self.ticket)
+        self.assertEqual(report['budgets'][0]['total'], 'R$ 128,15')
+        self.assertEqual(report['summary'][0][1], 'R$ 128,15')
+        item = next(linha for linha in report['budgets'][0]['items']
+                    if linha['name'] == 'Insumo fictício MAT002')
+        self.assertEqual(item['subtotal'], 'R$ 0,10')
+
     def test_cabecalho_usa_orcamento_empresa_do_ticket_endereco_do_cliente_e_data_local(self):
         cabecalho = self.contexto()['pdf_cabecalho']
         self.assertEqual(cabecalho['obra'], self.orcamento.orcamento)
@@ -290,6 +299,9 @@ class OrcamentoPDFTests(TestCase):
         self.assertIsNone(linha['total'])
         self.assertTrue(context['pdf_parcial'])
         self.assertNotIn(insumo.insumo, self.html())
+        report = ticket_report(self.ticket)
+        self.assertNotIn(insumo.insumo, str(report['budgets']))
+        self.assertEqual(report['budgets'][0]['total'], 'R$ 128,15')
 
     def test_textos_do_orcamento_e_insumos_sao_escapados_no_html(self):
         self.orcamento.orcamento = '<script>alert("obra")</script>'
@@ -297,6 +309,8 @@ class OrcamentoPDFTests(TestCase):
         catalogo = self.itens['MAT001'].item
         catalogo.insumo = '<script>alert("insumo")</script>'
         catalogo.save(update_fields=['insumo'])
+        # O texto do catálogo só é copiado quando o item entra no orçamento.
+        ItemOrcamento.objects.create(orcamento=self.orcamento, item=catalogo)
         html = self.html()
         self.assertNotIn('<script>', html)
         self.assertNotIn('<img src=x', html)
@@ -516,3 +530,141 @@ class OrcamentoPDFTests(TestCase):
                 with self.assertRaises(ValueError):
                     bloquear_recursos_externos(url)
         fetcher.assert_not_called()
+
+    def novo_orcamento_composto(self):
+        orcamento = Orcamento.objects.create(
+            ticket_orcamento=self.ticket, orcamento='Pintura composta fictícia',
+            descricao='Materiais, execução e custos de apoio por unidade',
+        )
+        insumo = Insumos.objects.create(
+            empresa=self.empresa, codigo='COMP001', insumo='Pintura composta cadastrada',
+            tipo='M', unidade='M2', valor_unit=Decimal('20.00'),
+        )
+        insumo.salvar_composicao([
+            {'tipo': 'M', 'valor_unit': Decimal('20.00')},
+            {'tipo': 'O', 'valor_unit': Decimal('30.00')},
+            {'tipo': 'S', 'valor_unit': Decimal('4.00')},
+            {'tipo': 'E', 'valor_unit': Decimal('5.00')},
+            {'tipo': 'T', 'valor_unit': Decimal('1.00')},
+        ])
+        item = ItemOrcamento.objects.create(
+            orcamento=orcamento, item=insumo, quant=Decimal('2.50'),
+        )
+        return orcamento, insumo, item
+
+    def test_composicao_distribui_categorias_na_mesma_linha_sem_duplicar_total(self):
+        orcamento, _, _ = self.novo_orcamento_composto()
+        context = self.contexto(orcamento)
+        self.assertFalse(context['pdf_parcial'])
+        self.assertEqual(context['pdf_totais'], {
+            'total_material': Decimal('50.00'), 'total_mao_obra': Decimal('75.00'),
+            'total_outros': Decimal('25.00'), 'total': Decimal('150.00'),
+        })
+        self.assertEqual(len(context['pdf_grupos']), 1)
+        self.assertEqual(context['pdf_grupos'][0]['titulo'], 'Composições')
+        linhas = self.linhas(context)
+        self.assertEqual(len(linhas), 1)
+        linha = linhas[0]
+        self.assertEqual(linha['unit_material'], Decimal('20.00'))
+        self.assertEqual(linha['unit_mao_obra'], Decimal('30.00'))
+        self.assertEqual(linha['unit_outros'], Decimal('10.00'))
+        self.assertEqual(linha['total'], Decimal('150.00'))
+        parser = LinhasPlanilha()
+        parser.feed(self.html([orcamento]))
+        self.assertEqual(len(parser.linhas), 1)
+        self.assertEqual(parser.linhas[0][4:], [
+            '20,00', '30,00', '10,00', '50,00', '75,00', '25,00', '150,00',
+        ])
+
+    def test_pdfs_preservam_composicao_preco_nome_e_unidade_apos_editar_ou_excluir_catalogo(self):
+        orcamento, insumo, item = self.novo_orcamento_composto()
+        context_antes = self.contexto(orcamento)
+        report_antes = next(budget for budget in ticket_report(self.ticket)['budgets']
+                            if budget['name'] == orcamento.orcamento)
+        for excluir in (False, True):
+            if excluir:
+                insumo.delete()
+            else:
+                insumo.salvar_composicao([
+                    {'tipo': 'M', 'valor_unit': Decimal('100.00')},
+                    {'tipo': 'O', 'valor_unit': Decimal('200.00')},
+                ])
+                insumo.insumo = 'Nome novo do catálogo'
+                insumo.unidade = 'UN'
+                insumo.save(update_fields=['insumo', 'unidade'])
+            item.refresh_from_db()
+            context = self.contexto(orcamento)
+            report = next(budget for budget in ticket_report(self.ticket)['budgets']
+                          if budget['name'] == orcamento.orcamento)
+            self.assertEqual(context['pdf_totais'], context_antes['pdf_totais'])
+            linha = self.linhas(context)[0]
+            self.assertEqual(linha['descricao'], 'Pintura composta cadastrada')
+            self.assertEqual(linha['unidade'], 'M2')
+            self.assertEqual(linha['unit_material'], Decimal('20.00'))
+            self.assertEqual(linha['unit_mao_obra'], Decimal('30.00'))
+            self.assertFalse(context['pdf_parcial'])
+            self.assertEqual(report['items'], report_antes['items'])
+            self.assertEqual(report['total'], 'R$ 150,00')
+            self.assertFalse(report['partial'])
+            if excluir:
+                self.assertIsNone(item.item_id)
+
+    def test_pdf_completo_detalha_componentes_e_preserva_pagamentos_reais(self):
+        orcamento, _, _ = self.novo_orcamento_composto()
+        Pagamentos.objects.create(
+            ticket_pagamento=self.ticket, tipo='M', valor_pagamento=Decimal('7.00'),
+            status_pagamento=True,
+        )
+        Pagamentos.objects.create(
+            ticket_pagamento=self.ticket, tipo='O', valor_pagamento=Decimal('3.00'),
+            status_pagamento=False,
+        )
+        context = ticket_report(self.ticket)
+        report = next(budget for budget in context['budgets'] if budget['name'] == orcamento.orcamento)
+        self.assertEqual(report['items'][0]['price'], 'R$ 60,00')
+        self.assertEqual(report['items'][0]['components'], [
+            {'type': 'Material', 'price': 'R$ 20,00'},
+            {'type': 'Mão de Obra', 'price': 'R$ 30,00'},
+            {'type': 'Serviço', 'price': 'R$ 4,00'},
+            {'type': 'Equipamento', 'price': 'R$ 5,00'},
+            {'type': 'Taxa', 'price': 'R$ 1,00'},
+        ])
+        self.assertEqual(context['summary'][1][1], 'R$ 7,00')
+        self.assertEqual(context['summary'][2][1], 'R$ 3,00')
+        html = render_to_string('tickets/ticket_pdf.html', context)
+        for label in ('Material: R$ 20,00', 'Mão de Obra: R$ 30,00', 'Equipamento: R$ 5,00'):
+            self.assertIn(label, html)
+        self.assertTrue(HTML(string=html).write_pdf().startswith(b'%PDF-'))
+
+    def test_composicao_legada_parcial_soma_so_valores_conhecidos_sem_inventar_precos(self):
+        orcamento = Orcamento.objects.create(
+            ticket_orcamento=self.ticket, orcamento='Composição legada sem todos os preços',
+            descricao='Custos ainda incompletos',
+        )
+        insumo = Insumos.objects.create(
+            empresa=self.empresa, codigo='PARC001', insumo='Insumo composto parcial',
+            tipo='M', unidade='UN', valor_unit=Decimal('20.00'),
+        )
+        insumo.salvar_composicao([
+            {'tipo': 'M', 'valor_unit': Decimal('20.00')},
+            {'tipo': 'O', 'valor_unit': None},
+            {'tipo': 'S', 'valor_unit': None},
+            {'tipo': 'E', 'valor_unit': Decimal('5.00')},
+            {'tipo': 'T', 'valor_unit': Decimal('0.00')},
+        ])
+        ItemOrcamento.objects.create(orcamento=orcamento, item=insumo, quant=Decimal('2.50'))
+        context = self.contexto(orcamento)
+        linha = self.linhas(context)[0]
+        self.assertTrue(context['pdf_parcial'])
+        self.assertEqual(linha['unit_material'], Decimal('20.00'))
+        self.assertIsNone(linha['unit_mao_obra'])
+        self.assertEqual(linha['unit_outros'], Decimal('5.00'))
+        self.assertEqual(linha['total'], Decimal('62.50'))
+        self.assertEqual(context['pdf_totais']['total'], Decimal('62.50'))
+        self.assertIn('TOTAL PARCIAL', self.html([orcamento]))
+        report = next(budget for budget in ticket_report(self.ticket)['budgets']
+                      if budget['name'] == orcamento.orcamento)
+        self.assertTrue(report['partial'])
+        self.assertEqual(report['total'], 'R$ 62,50')
+        self.assertIn({'type': 'Mão de Obra', 'price': 'Não informado'}, report['items'][0]['components'])
+        self.assertIn({'type': 'Taxa', 'price': 'R$ 0,00'}, report['items'][0]['components'])

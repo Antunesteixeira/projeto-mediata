@@ -33,6 +33,7 @@ urlpatterns = [
     path('relatorios/', include('relatorios.urls')),
     path('financeiro/', include('financeiro.urls')),
     path('whatsapp/', include('whatsapp.urls')),
+    path('cronograma/', include('cronograma.urls')),
 ]
 
 if settings.DEBUG:

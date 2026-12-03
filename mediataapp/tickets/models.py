@@ -1,6 +1,6 @@
 from django.db import models, router, transaction
 import uuid
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth.models import User
 from insumos.models import Insumos
@@ -143,6 +143,105 @@ class ItemOrcamento(models.Model):
     item = models.ForeignKey(Insumos, on_delete=models.SET_NULL, null=True)
     data_cadastro = models.DateTimeField(auto_now_add=True)
     quant = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('1.00'))
+    valor_unitario = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, editable=False)
+    dados_insumo = models.JSONField(null=True, blank=True, editable=False)
+
+    def _registrar_preco(self, using):
+        self.dados_insumo = None
+        self.valor_unitario = None
+        if self.item_id is None or self.orcamento_id is None:
+            return
+        orcamento = Orcamento.objects.using(using).select_related('ticket_orcamento').get(pk=self.orcamento_id)
+        catalogo = Insumos.objects.using(using).select_for_update().get(pk=self.item_id)
+        empresa_id = orcamento.ticket_orcamento.empresa_id
+        if catalogo.empresa_id != empresa_id:
+            return
+        componentes = catalogo.componentes_precos()
+        valores = [componente['valor_unit'] for componente in componentes if componente['valor_unit'] is not None]
+        self.valor_unitario = sum(valores, Decimal('0')) if valores else None
+        self.dados_insumo = {
+            'nome': catalogo.insumo,
+            'codigo': catalogo.codigo,
+            'unidade': catalogo.unidade or '',
+            'empresa_id': empresa_id,
+            'componentes': [
+                {'tipo': componente['tipo'], 'valor_unit': str(componente['valor_unit']) if componente['valor_unit'] is not None else None}
+                for componente in componentes
+            ],
+        }
+
+    def save(self, *args, **kwargs):
+        using = kwargs.get('using') or router.db_for_write(type(self), instance=self)
+        update_fields = kwargs.get('update_fields')
+        registrar = self._state.adding
+        with transaction.atomic(using=using):
+            if not registrar:
+                anterior = type(self).objects.using(using).filter(pk=self.pk).values('item_id', 'orcamento_id').first()
+                if anterior is None:
+                    registrar = True
+                elif update_fields is None or 'item' in update_fields or 'item_id' in update_fields:
+                    registrar = anterior['item_id'] != self.item_id
+                if anterior is not None and anterior['orcamento_id'] != self.orcamento_id:
+                    if update_fields is None or 'orcamento' in update_fields or 'orcamento_id' in update_fields:
+                        # Uma troca de empresa nunca transporta dados privados de um orçamento.
+                        empresa_id = Orcamento.objects.using(using).filter(pk=self.orcamento_id).values_list(
+                            'ticket_orcamento__empresa_id', flat=True,
+                        ).first()
+                        if self.dados_insumo and self.dados_insumo.get('empresa_id') != empresa_id:
+                            self.dados_insumo = None
+                            self.valor_unitario = None
+                            if update_fields is not None:
+                                kwargs['update_fields'] = set(update_fields) | {'dados_insumo', 'valor_unitario'}
+            if registrar:
+                self._registrar_preco(using)
+                if update_fields is not None:
+                    kwargs['update_fields'] = set(kwargs.get('update_fields', update_fields)) | {'dados_insumo', 'valor_unitario'}
+            super().save(*args, **kwargs)
+
+    def dados_para_orcamento(self):
+        """Lê a composição congelada; uma consulta nunca atualiza os preços."""
+        resultado = {
+            'descricao': '', 'codigo': '', 'unidade': '', 'tipo': '',
+            'empresa_id': None, 'componentes': [], 'valor_unit': None,
+            'parcial': True, 'removido': self.item_id is None, 'valido': False,
+        }
+        dados = self.dados_insumo
+        if not isinstance(dados, dict) or not self.orcamento_id:
+            return resultado
+        empresa_id = self.orcamento.ticket_orcamento.empresa_id
+        if 'empresa_id' not in dados or dados['empresa_id'] != empresa_id:
+            return resultado
+        componentes = []
+        for componente in dados.get('componentes', []):
+            if not isinstance(componente, dict):
+                continue
+            valor = componente.get('valor_unit')
+            if valor is not None:
+                try:
+                    valor = Decimal(str(valor))
+                    if not valor.is_finite():
+                        valor = None
+                except (InvalidOperation, TypeError, ValueError):
+                    valor = None
+            componentes.append({'tipo': str(componente.get('tipo', '')), 'valor_unit': valor})
+        valores = [componente['valor_unit'] for componente in componentes if componente['valor_unit'] is not None]
+        resultado.update({
+            'descricao': str(dados.get('nome') or ''),
+            'codigo': str(dados.get('codigo') or ''),
+            'unidade': str(dados.get('unidade') or ''),
+            'tipo': componentes[0]['tipo'] if len(componentes) == 1 else 'C',
+            'empresa_id': empresa_id,
+            'componentes': componentes,
+            'valor_unit': sum(valores, Decimal('0')) if valores else None,
+            'parcial': not componentes or any(componente['valor_unit'] is None for componente in componentes),
+            'valido': True,
+        })
+        return resultado
+
+    @property
+    def subtotal_orcado(self):
+        dados = self.dados_para_orcamento()
+        return self.quant * dados['valor_unit'] if dados['valor_unit'] is not None else None
 
 
 class Material(models.Model):

@@ -42,6 +42,7 @@ class EmpresaAccessMiddleware(MiddlewareMixin):
     basic_ticket_views = {
         'dashboard', 'index-tickets', 'buscar_tickets', 'exibir-ticket',
         'tickets-disponiveis', 'ticket-disponivel',
+        'cronograma:index', 'cronograma:ticket',
     }
     user_management_views = {'index-usuarios', 'registrar-usuarios', 'editar-usuario', 'editar-usuarios'}
     operator_views = (basic_ticket_views - {'tickets-disponiveis', 'ticket-disponivel'}) | {

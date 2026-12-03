@@ -1,0 +1,17 @@
+{% if form.non_field_errors %}<div class="alert alert-danger" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+{% for field in form.hidden_fields %}{{ field }}{% if field.errors %}<div class="alert alert-danger" role="alert">{{ field.errors }}</div>{% endif %}{% endfor %}
+<div class="cronograma-form-grid">
+  {% for field in form.visible_fields %}
+  <div class="cronograma-field {% if field.name == 'titulo' or field.name == 'descricao' or field.name == 'observacoes' or field.name == 'executores' or field.name == 'predecessoras' or field.name == 'motivo_bloqueio' or field.name == 'dias_semana' or field.name == 'feriados' %}cronograma-field-wide{% endif %}">
+    {% if field.field.widget.input_type == 'checkbox' %}
+    <fieldset class="cronograma-checkboxes"><legend>{{ field.label }}{% if field.field.required %}<span class="cronograma-required" aria-hidden="true"> *</span>{% endif %}</legend>{{ field }}</fieldset>
+    {% else %}
+    <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %}<span class="cronograma-required" aria-hidden="true"> *</span>{% endif %}</label>
+    {{ field }}
+    {% endif %}
+    {% if field.help_text %}<div class="cronograma-help">{{ field.help_text }}</div>{% endif %}
+    {% if field.name == 'executores' or field.name == 'predecessoras' %}<div class="cronograma-help">Para selecionar vários itens no computador, mantenha Ctrl ou Command pressionado.</div>{% endif %}
+    {% if field.errors %}<div class="cronograma-field-errors" role="alert">{{ field.errors }}</div>{% endif %}
+  </div>
+  {% endfor %}
+</div>

@@ -18,6 +18,7 @@ GRUPOS = (
     ('S', 'Serviços', 'outros'),
     ('E', 'Equipamentos', 'outros'),
     ('T', 'Taxas', 'outros'),
+    ('C', 'Composições', None),
     ('outros', 'Outros', 'outros'),
 )
 TIPOS = {tipo for tipo, _, _ in GRUPOS if tipo != 'outros'}
@@ -93,33 +94,43 @@ def montar_contexto_orcamento_pdf(ticket, orcamento):
         tipo: {'titulo': titulo, 'categoria': categoria, 'linhas': [], 'parcial': False, **_totais_vazios()}
         for tipo, titulo, categoria in GRUPOS
     }
-    itens = ItemOrcamento.objects.filter(orcamento=orcamento).select_related('item').order_by('pk')
+    itens = ItemOrcamento.objects.filter(orcamento=orcamento).select_related(
+        'item', 'orcamento__ticket_orcamento',
+    ).order_by('pk')
     for item in itens:
-        catalogo = item.item
-        removido = catalogo is None
-        # Não exporte dados de um catálogo estrangeiro em vínculos legados inconsistentes.
-        if catalogo is not None and catalogo.empresa_id != ticket.empresa_id:
-            catalogo = None
-        tipo = catalogo.tipo if catalogo is not None and catalogo.tipo in TIPOS else 'outros'
+        dados = item.dados_para_orcamento()
+        valido = dados['valido']
+        componentes = dados['componentes'] if valido else []
+        tipo = dados['tipo'] if valido and dados['tipo'] in TIPOS else 'outros'
         grupo = grupos_por_tipo[tipo]
-        categoria = grupo['categoria']
-        preco = catalogo.valor_unit if catalogo is not None else None
-        subtotal = item.quant * preco if preco is not None else None
         linha = {
-            'descricao': _texto(catalogo.insumo) if catalogo is not None else '',
-            'unidade': _texto(catalogo.unidade) if catalogo is not None else '',
+            'descricao': _texto(dados['descricao']) if valido else '',
+            'unidade': _texto(dados['unidade']) if valido else '',
             'quantidade': item.quant,
             'unit_material': None, 'unit_mao_obra': None, 'unit_outros': None,
             'subtotal_material': None, 'subtotal_mao_obra': None, 'subtotal_outros': None,
-            'total': subtotal, 'preco_ausente': preco is None, 'removido': removido,
+            'total': None, 'preco_ausente': dados['parcial'] or not valido,
+            'removido': dados['removido'],
         }
-        linha[f'unit_{categoria}'] = preco
-        linha[f'subtotal_{categoria}'] = subtotal
+        for componente in componentes:
+            preco = componente['valor_unit']
+            if preco is None:
+                linha['preco_ausente'] = True
+                continue
+            categoria = {'M': 'material', 'O': 'mao_obra'}.get(componente['tipo'], 'outros')
+            campo = f'unit_{categoria}'
+            linha[campo] = (linha[campo] or Decimal('0')) + preco
+        for categoria in ('material', 'mao_obra', 'outros'):
+            preco = linha[f'unit_{categoria}']
+            if preco is not None:
+                subtotal = item.quant * preco
+                linha[f'subtotal_{categoria}'] = subtotal
+                linha['total'] = (linha['total'] or Decimal('0')) + subtotal
+                grupo[f'total_{categoria}'] += subtotal
         grupo['linhas'].append(linha)
-        grupo['parcial'] = grupo['parcial'] or preco is None
-        if subtotal is not None:
-            grupo[f'total_{categoria}'] += subtotal
-            grupo['total'] += subtotal
+        grupo['parcial'] = grupo['parcial'] or linha['preco_ausente']
+        if linha['total'] is not None:
+            grupo['total'] += linha['total']
     grupos = []
     totais = _totais_vazios()
     for tipo, _, _ in GRUPOS:

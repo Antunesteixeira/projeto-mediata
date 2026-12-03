@@ -1,0 +1,50 @@
+{% extends 'cronograma/_base.html' %}
+
+{% block cronograma_content %}
+<header class="cronograma-heading">
+  <div><div class="cronograma-eyebrow">PLANEJAMENTO DA OPERAÇÃO</div><h1>Cronogramas</h1><p>Organize etapas, acompanhe os prazos e veja quem está à frente de cada serviço.</p></div>
+  <div class="cronograma-actions">
+    <span class="cronograma-scope"><i class="bi bi-calendar3" aria-hidden="true"></i>{% if pode_gerenciar %}Gestão do planejamento{% else %}Consulta de cronogramas{% endif %}</span>
+    {% if pode_gerenciar and tickets_sem_cronograma %}<a class="btn btn-primary" href="#tickets-sem-cronograma"><i class="bi bi-plus-lg" aria-hidden="true"></i> Planejar ticket</a>{% else %}<a class="btn btn-outline-primary" href="{% url 'index-tickets' %}">Ver tickets <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+  </div>
+</header>
+
+<form class="cronograma-search" method="get" action="{% url 'cronograma:index' %}" role="search">
+  <label for="cronograma-busca" class="visually-hidden">Pesquisar cronogramas pelo ticket</label>
+  <div class="cronograma-search-input"><i class="bi bi-search" aria-hidden="true"></i><input id="cronograma-busca" type="search" name="q" value="{{ q|default:'' }}" placeholder="Pesquisar ticket…"></div>
+  <button class="btn btn-primary" type="submit">Buscar</button>
+  {% if q %}<a href="{% url 'cronograma:index' %}" class="btn btn-outline-secondary">Limpar</a>{% endif %}
+</form>
+
+<section class="cronograma-panel" aria-labelledby="cronogramas-title">
+  <div class="cronograma-panel-heading"><div><div class="cronograma-eyebrow">VISÃO GERAL</div><h2 id="cronogramas-title">Planejamentos cadastrados</h2></div><span class="cronograma-count">{% if paginator %}{{ paginator.count }} no total{% else %}{{ cronogramas|length }} no total{% endif %}</span></div>
+  {% if cronogramas %}
+  <div class="cronograma-table-scroll"><table class="cronograma-table cronograma-index-table">
+    <thead><tr><th scope="col">Ticket / serviço</th><th scope="col">Início planejado</th><th scope="col">Término previsto</th><th scope="col">Andamento</th><th scope="col">Planejamento aprovado</th><th scope="col">Ações</th></tr></thead>
+    <tbody>{% for registro in cronogramas %}<tr>
+      <td><a class="cronograma-ticket-link" href="{% url 'cronograma:ticket' registro.ticket.key %}">#{{ registro.ticket.ticket }}</a><div class="cronograma-cell-note">{{ registro.ticket.descricao|truncatechars:100 }}</div></td>
+      <td class="cronograma-date">{{ registro.inicio_base|date:'d/m/Y' }}</td>
+      <td class="cronograma-date">{{ registro.fim_previsto|date:'d/m/Y'|default:'Sem etapas' }}{% if registro.planejamento.quantidade_atrasadas %}<span class="cronograma-badge badge-danger">{{ registro.planejamento.quantidade_atrasadas }} atrasada{{ registro.planejamento.quantidade_atrasadas|pluralize }}</span>{% endif %}</td>
+      <td><div class="cronograma-progress-copy"><strong>{{ registro.percentual|default:0 }}%</strong><span>{{ registro.planejamento.quantidade_concluidas|default:0 }}/{{ registro.planejamento.quantidade_etapas|default:0 }} etapas</span></div><progress class="cronograma-progress" max="100" value="{{ registro.percentual|default:0 }}" aria-label="Progresso do ticket {{ registro.ticket.ticket }}">{{ registro.percentual|default:0 }}%</progress></td>
+      <td>{% if registro.aprovado_em %}<span class="cronograma-badge badge-success"><i class="bi bi-check2-circle" aria-hidden="true"></i>Aprovado</span><div class="cronograma-cell-note">{{ registro.aprovado_em|date:'d/m/Y' }}</div>{% else %}<span class="cronograma-badge badge-neutral">Em planejamento</span>{% endif %}</td>
+      <td><a class="btn btn-sm btn-outline-primary" href="{% url 'cronograma:ticket' registro.ticket.key %}">Abrir <i class="bi bi-arrow-right" aria-hidden="true"></i></a></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% if page_obj.has_other_pages %}<nav class="cronograma-pagination" aria-label="Paginação de cronogramas">
+    <span>Página {{ page_obj.number }} de {{ paginator.num_pages }}</span><div class="cronograma-actions">
+    {% if page_obj.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?{% if q %}q={{ q|urlencode }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Anterior</a>{% endif %}
+    {% if page_obj.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?{% if q %}q={{ q|urlencode }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Próxima</a>{% endif %}
+    </div>
+  </nav>{% endif %}
+  {% else %}
+  <div class="cronograma-empty"><span class="cronograma-empty-icon"><i class="bi bi-calendar2-range" aria-hidden="true"></i></span><h3>{% if q %}Nenhum cronograma encontrado{% else %}O próximo serviço começa com um plano{% endif %}</h3><p>{% if q %}Altere a pesquisa para consultar outros tickets disponíveis para você.{% elif pode_gerenciar %}Escolha um ticket e defina o início, as etapas e os responsáveis.{% else %}Os cronogramas aparecerão aqui quando forem cadastrados pela gestão.{% endif %}</p>{% if pode_gerenciar and tickets_sem_cronograma %}<a class="btn btn-primary" href="#tickets-sem-cronograma">Escolher um ticket</a>{% endif %}</div>
+  {% endif %}
+</section>
+
+{% if pode_gerenciar and tickets_sem_cronograma %}
+<section class="cronograma-panel" id="tickets-sem-cronograma" aria-labelledby="tickets-planejar-title">
+  <div class="cronograma-panel-heading"><div><div class="cronograma-eyebrow">NOVOS PLANEJAMENTOS</div><h2 id="tickets-planejar-title">Tickets sem cronograma</h2><p>Inicie o planejamento a partir de um serviço já cadastrado.</p></div></div>
+  <div class="cronograma-pending-list">{% for item in tickets_sem_cronograma %}<article class="cronograma-pending-ticket"><div><strong>#{{ item.ticket }}</strong><p>{{ item.descricao|truncatechars:140 }}</p>{% if item.data_finalizar %}<span>Prazo do ticket: {{ item.data_finalizar|date:'d/m/Y' }}</span>{% endif %}</div><a class="btn btn-sm btn-outline-primary" href="{% url 'cronograma:ticket' item.key %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Planejar</a></article>{% endfor %}</div>
+</section>
+{% endif %}
+{% endblock %}

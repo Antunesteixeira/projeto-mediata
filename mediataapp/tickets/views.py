@@ -10,7 +10,7 @@ from django.views.decorators.cache import never_cache
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
-from django.db.models import F, ExpressionWrapper, DecimalField, Sum, Q
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
@@ -48,14 +48,31 @@ from weasyprint import HTML
 
 def _salvar_total_orcamento(orcamento):
     """Atualiza o total ao alterar os itens, sem gravar durante uma consulta."""
-    subtotal = ExpressionWrapper(
-        F('quant') * F('item__valor_unit'),
-        output_field=DecimalField(max_digits=18, decimal_places=2),
-    )
-    orcamento.valor_total = ItemOrcamento.objects.filter(orcamento=orcamento).aggregate(
-        total=Sum(subtotal),
-    )['total'] or Decimal('0')
+    total = Decimal('0')
+    for item in ItemOrcamento.objects.filter(orcamento=orcamento).select_related(
+        'item', 'orcamento__ticket_orcamento',
+    ):
+        dados = item.dados_para_orcamento()
+        if dados['valido'] and dados['valor_unit'] is not None:
+            total += item.quant * dados['valor_unit']
+    orcamento.valor_total = total
     orcamento.save(update_fields=['valor_total'])
+
+
+def _preparar_item_orcado(item):
+    dados = item.dados_para_orcamento()
+    item.dados_orcados = dados
+    item.subtotal = (
+        item.quant * dados['valor_unit']
+        if dados['valido'] and dados['valor_unit'] is not None else None
+    )
+    tipos = dict(Insumos.TIPO_CHOISES)
+    item.componentes_exibicao = [
+        {**componente, 'descricao_tipo': tipos.get(componente['tipo'], 'Outros')}
+        for componente in dados['componentes']
+    ]
+    item.pode_editar_quantidade = dados['valido']
+    return dados
 
 
 def _tickets_disponiveis():
@@ -264,22 +281,26 @@ def exibirticket(request, key):
                                 Orcamento.objects.select_for_update(),
                                 pk=orcamento.pk, ticket_orcamento=ticket,
                             )
-                            insumo = get_object_or_404(Insumos, pk=item_id, empresa=ticket.empresa)
+                            insumo = get_object_or_404(
+                                Insumos.objects.select_for_update(), pk=item_id, empresa=ticket.empresa,
+                            )
+                            quantidade_form = EditarQuantidadeItemOrcamentoForm({'quant': quantidade})
+                            if not quantidade_form.is_valid():
+                                messages.error(request, 'Informe uma quantidade válida, maior que zero, com até duas casas decimais.')
+                                return redirect('exibir-ticket', key=ticket.key)
                             try:
-                                quantidade = quantidade.replace(',', '.')
-                                item_orcamento = ItemOrcamento(
-                                    orcamento=orcamento,
-                                    item=insumo,
-                                    quant=Decimal(quantidade)
-                                )
-                                item_orcamento.save()
-                                _salvar_total_orcamento(orcamento)
+                                with transaction.atomic():
+                                    ItemOrcamento.objects.create(
+                                        orcamento=orcamento, item=insumo,
+                                        quant=quantidade_form.cleaned_data['quant'],
+                                    )
+                                    _salvar_total_orcamento(orcamento)
                                 messages.success(request, "Item adicionado com sucesso!")
                                 return redirect('exibir-ticket', key=ticket.key)
-                            except Insumos.DoesNotExist:
-                                messages.error(request, "Insumo não encontrado.")
-                            except Exception as e:
-                                messages.error(request, f"Erro ao salvar item: {str(e)}")
+                            except DataError:
+                                messages.error(request, 'Essa quantidade ultrapassa o valor máximo permitido para o orçamento.')
+                            except ValidationError as erro:
+                                messages.error(request, ' '.join(erro.messages))
                     
                     return redirect('exibir-ticket', key=ticket.key)
                 
@@ -331,17 +352,20 @@ def exibirticket(request, key):
     
     # Itens do orçamento e cálculo de total
     if orcamento:
-        itens_orcamento = ItemOrcamento.objects.filter(orcamento=orcamento).annotate(
-            subtotal=ExpressionWrapper(
-                F('quant') * F('item__valor_unit'),
-                output_field=DecimalField(max_digits=18, decimal_places=2)
-            )
-        )
-        total_itens = itens_orcamento.aggregate(total=Sum('subtotal'))['total'] or Decimal('0')
+        itens_orcamento = ItemOrcamento.objects.filter(orcamento=orcamento).select_related(
+            'item', 'orcamento__ticket_orcamento',
+        ).order_by('pk')
+        total_itens = Decimal('0')
+        orcamento_parcial = False
+        for item in itens_orcamento:
+            dados = _preparar_item_orcado(item)
+            total_itens += item.subtotal or Decimal('0')
+            orcamento_parcial = orcamento_parcial or dados['parcial']
         orcamento.valor_total = total_itens
     else:
         itens_orcamento = ItemOrcamento.objects.none()
         total_itens = Decimal('0')
+        orcamento_parcial = False
     
     # Resumo de pagamentos por tipo (M, S, O, E, T)
     resumo_pagamentos = {
@@ -354,20 +378,26 @@ def exibirticket(request, key):
     
     if itens_orcamento:
         for item in itens_orcamento:
-            if item.item is None:
+            if not item.dados_orcados['valido']:
                 continue
-            tipo = item.item.tipo
-            if tipo in resumo_pagamentos:
-                resumo_pagamentos[tipo]['total_orcado'] += item.subtotal or Decimal('0')
+            for componente in item.dados_orcados['componentes']:
+                tipo = componente['tipo'] if componente['tipo'] in resumo_pagamentos else 'outros'
+                valores = resumo_pagamentos.setdefault(tipo, dict.fromkeys(
+                    ('total_orcado', 'total_pago', 'total_pendente', 'saldo'), Decimal('0'),
+                ))
+                if componente['valor_unit'] is not None:
+                    valores['total_orcado'] += item.quant * componente['valor_unit']
     
     if list_pagamento:
         for pagamento in list_pagamento:
-            tipo = pagamento.tipo
-            if tipo in resumo_pagamentos:
-                if pagamento.status_pagamento:
-                    resumo_pagamentos[tipo]['total_pago'] += pagamento.valor_pagamento
-                else:
-                    resumo_pagamentos[tipo]['total_pendente'] += pagamento.valor_pagamento
+            tipo = pagamento.tipo if pagamento.tipo in resumo_pagamentos else 'outros'
+            valores = resumo_pagamentos.setdefault(tipo, dict.fromkeys(
+                ('total_orcado', 'total_pago', 'total_pendente', 'saldo'), Decimal('0'),
+            ))
+            if pagamento.status_pagamento:
+                valores['total_pago'] += pagamento.valor_pagamento or Decimal('0')
+            else:
+                valores['total_pendente'] += pagamento.valor_pagamento or Decimal('0')
     
     for tipo in resumo_pagamentos:
         resumo_pagamentos[tipo]['saldo'] = (
@@ -409,6 +439,7 @@ def exibirticket(request, key):
         'itemorcamento': itemorcamento,
         'itens_orcamento': itens_orcamento,
         'total_itens': total_itens,
+        'orcamento_parcial': orcamento_parcial,
         'historico': historico,
         'ticketformstatus': ticketformstatus,
         'pagamento': pagamento_form,
@@ -539,9 +570,11 @@ def deletar_ticket(request, key):
 def editar_quantidade_itemorcamento(request, id, key):
     ticket = ticket_de_financeiro(request, key=key)
     original = get_object_or_404(
-        ItemOrcamento, pk=id, orcamento__ticket_orcamento=ticket,
-        item__empresa_id=ticket.empresa_id,
+        ItemOrcamento.objects.select_related('item', 'orcamento__ticket_orcamento'),
+        pk=id, orcamento__ticket_orcamento=ticket,
     )
+    if not original.dados_para_orcamento()['valido']:
+        raise Http404('Item de orçamento não encontrado.')
     try:
         with transaction.atomic():
             # Adição, edição e exclusão serializam os totais pelo mesmo orçamento.
@@ -550,9 +583,11 @@ def editar_quantidade_itemorcamento(request, id, key):
                 pk=original.orcamento_id, ticket_orcamento=ticket,
             )
             item = get_object_or_404(
-                ItemOrcamento, pk=original.pk, orcamento=orcamento,
-                item__empresa_id=ticket.empresa_id,
+                ItemOrcamento.objects.select_related('item', 'orcamento__ticket_orcamento'),
+                pk=original.pk, orcamento=orcamento,
             )
+            if not item.dados_para_orcamento()['valido']:
+                raise Http404('Item de orçamento não encontrado.')
             form = EditarQuantidadeItemOrcamentoForm(request.POST, instance=item)
             if not form.is_valid():
                 return JsonResponse({

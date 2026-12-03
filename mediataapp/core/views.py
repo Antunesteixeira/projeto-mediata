@@ -73,18 +73,26 @@ def buscar_itens(request):
     if not pode_acessar_financeiro(request.user):
         raise PermissionDenied('A consulta de preços é restrita à gestão da empresa.')
     termo = request.GET.get('term', '').strip()
-    itens = dados_da_empresa(request.user, Insumos.objects.all())
+    itens = dados_da_empresa(request.user, Insumos.objects.prefetch_related('componentes'))
     itens = itens.filter(Q(insumo__icontains=termo) | Q(codigo__icontains=termo)).order_by('insumo')[:10] if termo else []
     return JsonResponse([{
         'id': item.id,
-        'label': f'{item.insumo} ({item.codigo}) - {item.get_tipo_display()}',
+        'label': f'{item.insumo} ({item.codigo}) - {item.descricao_tipos}',
         'value': item.insumo,
         'codigo': item.codigo,
         'tipo': item.tipo,
-        'tipo_display': item.get_tipo_display(),
+        'tipo_display': item.descricao_tipos,
         'unidade': item.unidade,
         'unidade_display': item.get_unidade_display() if item.unidade else '',
-        'valor_unit': str(item.valor_unit) if item.valor_unit else '0.00',
+        'valor_unit': str(item.valor_unit) if item.valor_unit is not None else None,
+        'componentes': [
+            {
+                'tipo': componente['tipo'],
+                'descricao_tipo': dict(Insumos.TIPO_CHOISES).get(componente['tipo'], 'Outros'),
+                'valor_unit': str(componente['valor_unit']) if componente['valor_unit'] is not None else None,
+            }
+            for componente in item.componentes_precos()
+        ],
     } for item in itens], safe=False)
 
 

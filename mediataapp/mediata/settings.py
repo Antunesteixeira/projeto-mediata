@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     'relatorios',
     'financeiro',
     'whatsapp',
+    'cronograma',
     # apps de terceiros
     'rolepermissions',
     'widget_tweaks',

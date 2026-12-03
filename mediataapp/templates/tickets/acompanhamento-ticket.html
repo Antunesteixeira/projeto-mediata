@@ -10,6 +10,9 @@
       <p class="app-page-description">Acompanhe o andamento e as atualizações da sua solicitação.</p>
     </div>
     <div class="app-page-actions">
+      {% if pode_ver_cronograma and ticket.empresa_id %}
+      <a href="{% url 'cronograma:ticket' key=ticket.key %}" class="btn btn-outline-primary"><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>Cronograma</a>
+      {% endif %}
       {% if is_assinante and ticket.status == 'L' %}
       <a href="{% url 'editar-ticket' ticket.key %}" class="btn btn-primary">
         <i class="bi bi-pencil me-1" aria-hidden="true"></i>Editar ticket

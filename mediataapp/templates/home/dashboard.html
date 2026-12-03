@@ -20,6 +20,7 @@
   <div class="dashboard-toolbar">
     <nav aria-label="Seções do dashboard" class="dashboard-sections">
       <a href="#dashboard-overview" class="is-active">Visão geral</a>
+      {% if pode_ver_cronograma and dashboard_schedule %}<a href="#dashboard-schedule">Cronogramas</a>{% endif %}
       <a href="#dashboard-people">Pessoas</a>
       <a href="#dashboard-tickets">Tickets</a>
     </nav>
@@ -106,6 +107,7 @@
   </section>
 
   {% endif %}
+  {% if pode_ver_cronograma and dashboard_schedule %}{% include 'home/dashboard_schedule.html' %}{% endif %}
   <section id="dashboard-people" aria-labelledby="people-title">
     <div class="dashboard-section-heading"><div><h2 id="people-title">Pessoas e participação</h2><p>Os 5 principais por quantidade de tickets vinculados</p></div><span class="section-chip"><i class="bi bi-people" aria-hidden="true"></i> Conexões da operação</span></div>
     <div class="dashboard-people-grid">

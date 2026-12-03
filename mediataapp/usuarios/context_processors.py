@@ -18,6 +18,10 @@ def access_permissions(request):
         'pode_gerenciar_usuarios': can_manage,
         'pode_gerenciar_empresa': can_manage,
         'pode_acessar_financeiro': can_manage,
+        'pode_ver_cronograma': bool(
+            request.user.is_authenticated and request.user.is_active and not restricted
+            and (request.user.is_superuser or company is not None)
+        ),
         'pode_criar_ticket': bool(
             request.user.is_authenticated and (
                 restricted or request.user.is_superuser

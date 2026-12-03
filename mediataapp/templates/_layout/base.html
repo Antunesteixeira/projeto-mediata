@@ -61,6 +61,14 @@
                         </a>
                     </li>
                     {% endif %}
+                    {% if pode_ver_cronograma %}
+                    <li class="nav-item">
+                        <a href="{% url 'cronograma:index' %}" class="nav-link" data-nav-prefix="/cronograma/">
+                            <i class="bi bi-calendar3" aria-hidden="true"></i>
+                            <span class="nav-link-text">Cronograma</span>
+                        </a>
+                    </li>
+                    {% endif %}
                     {% if not pode_gerenciar_empresa %}
                     <li class="nav-item">
                         <a href="{% if user.is_authenticated %}{% url 'perfil-usuario' user.id %}{% else %}{% url 'login' %}{% endif %}" class="nav-link" data-nav-prefix="/usuarios/">
@@ -145,12 +153,6 @@
                             <i class="bi bi-cash-stack" aria-hidden="true"></i>
                             <span class="nav-link-text">Financeiro</span>
                         </a>
-                    </li>
-                    <li class="nav-item">
-                        <button type="button" class="nav-link" disabled aria-label="Cronograma (em breve)" title="Cronograma (em breve)">
-                            <i class="bi bi-calendar3" aria-hidden="true"></i>
-                            <span class="nav-link-text">Cronograma</span>
-                        </button>
                     </li>
                     <li class="nav-item">
                         <button type="button" class="nav-link" disabled aria-label="Medições (em breve)" title="Medições (em breve)">

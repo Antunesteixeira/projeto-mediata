@@ -1,0 +1,91 @@
+{% extends 'cronograma/_base.html' %}
+{% load l10n %}
+
+{% block cronograma_title %}Cronograma #{{ ticket.ticket }}{% endblock %}
+{% block cronograma_content %}
+<header class="cronograma-heading">
+  <div><div class="cronograma-eyebrow"><a href="{% url 'cronograma:index' %}">CRONOGRAMAS</a><span aria-hidden="true"> / </span>TICKET #{{ ticket.ticket }}</div><h1>Planejamento do serviço</h1><p>{{ ticket.descricao|truncatechars:180 }}</p></div>
+  <div class="cronograma-actions"><a href="{% url 'exibir-ticket' ticket.key %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left" aria-hidden="true"></i> Voltar ao ticket</a>{% if cronograma and pode_gerenciar %}<a href="{% url 'cronograma:etapa_criar' ticket.key %}" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Nova etapa</a>{% endif %}</div>
+</header>
+
+{% if not cronograma %}
+<section class="cronograma-panel cronograma-start-panel">
+  <div class="cronograma-empty-icon"><i class="bi bi-calendar2-plus" aria-hidden="true"></i></div>
+  <h2>Este ticket ainda não tem um cronograma</h2>
+  {% if pode_gerenciar and ticket.empresa_id %}
+  <p class="cronograma-intro">Defina o início do planejamento. Em seguida, cadastre as etapas, sua duração e as dependências.</p>
+  <form method="post" action="{% url 'cronograma:configurar' ticket.key %}" class="cronograma-form cronograma-start-form">
+    {% csrf_token %}{% include 'cronograma/_campos.html' with form=form_configuracao %}
+    <div class="cronograma-form-actions"><button class="btn btn-primary" type="submit"><i class="bi bi-calendar2-check" aria-hidden="true"></i> Criar cronograma</button><a href="{% url 'cronograma:calendario' ticket.empresa_id %}" class="btn btn-outline-primary">Calendário da empresa</a></div>
+  </form>
+  <p class="cronograma-help">As datas das etapas consideram os dias de trabalho e os feriados do calendário da empresa.</p>
+  {% elif not ticket.empresa_id %}<p class="cronograma-intro">O ticket precisa ser atribuído a uma empresa antes de receber um planejamento.</p>
+  {% else %}<p class="cronograma-intro">O planejamento será exibido aqui quando for cadastrado pela gestão da empresa.</p>{% endif %}
+</section>
+{% else %}
+<section class="cronograma-metrics" aria-label="Resumo do cronograma">
+  <article class="cronograma-metric"><div><span>Execução das etapas</span><i class="bi bi-activity" aria-hidden="true"></i></div><strong>{{ planejamento.percentual|default:0 }}<small>%</small></strong><progress class="cronograma-progress" value="{{ planejamento.percentual|default:0 }}" max="100" aria-label="Execução geral do cronograma">{{ planejamento.percentual|default:0 }}%</progress><p>Ponderada pela duração das etapas</p></article>
+  <article class="cronograma-metric"><div><span>Etapas concluídas</span><i class="bi bi-list-check" aria-hidden="true"></i></div><strong>{{ planejamento.quantidade_concluidas|default:0 }}<small> / {{ planejamento.quantidade_etapas|default:0 }}</small></strong><p>{% if planejamento.quantidade_atrasadas %}<span class="cronograma-text-danger">{{ planejamento.quantidade_atrasadas }} com previsão vencida</span>{% else %}Acompanhamento do serviço{% endif %}</p></article>
+  <article class="cronograma-metric"><div><span>Início previsto</span><i class="bi bi-calendar-event" aria-hidden="true"></i></div><strong class="cronograma-metric-date">{{ planejamento.inicio|date:'d/m/Y'|default:'Sem etapas' }}</strong><p>Base do planejamento: {{ cronograma.inicio_base|date:'d/m/Y' }}</p></article>
+  <article class="cronograma-metric"><div><span>Término previsto</span><i class="bi bi-calendar-check" aria-hidden="true"></i></div><strong class="cronograma-metric-date">{{ planejamento.fim|date:'d/m/Y'|default:'Sem etapas' }}</strong><p>{% if ticket.data_finalizar %}Prazo do ticket: {{ ticket.data_finalizar|date:'d/m/Y' }}{% else %}Prazo final do ticket não informado{% endif %}</p></article>
+</section>
+
+{% if erro_planejamento %}<div class="alert alert-danger" role="alert">{{ erro_planejamento }}</div>{% endif %}
+{% for alerta in planejamento.alertas %}<div class="cronograma-notice notice-warning" role="status"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>{{ alerta }}</span></div>{% endfor %}
+
+<div class="cronograma-toolbar">
+  <nav class="cronograma-section-nav" aria-label="Seções do cronograma"><a href="#cronograma-gantt">Linha do tempo</a><a href="#cronograma-etapas">Etapas e responsáveis</a></nav>
+  {% if pode_gerenciar %}<div class="cronograma-actions"><a href="{% url 'cronograma:configurar' ticket.key %}" class="cronograma-text-link"><i class="bi bi-sliders" aria-hidden="true"></i> Configurar planejamento</a><a href="{% url 'cronograma:calendario' ticket.empresa_id %}" class="cronograma-text-link"><i class="bi bi-calendar-week" aria-hidden="true"></i> Calendário da empresa</a></div>{% endif %}
+</div>
+
+{% if cronograma.aprovado_em %}
+<div class="cronograma-notice notice-success"><i class="bi bi-shield-check" aria-hidden="true"></i><div><strong>Planejamento aprovado em {{ cronograma.aprovado_em|date:'d/m/Y H:i' }}</strong><p>As datas originais estão preservadas para comparação com a previsão atual e a execução.</p></div></div>
+{% elif pode_gerenciar and linhas %}
+<div class="cronograma-baseline-callout"><div><strong>Pronto para aprovar o planejamento?</strong><p>A aprovação registra as datas atuais. Ajustes posteriores na previsão mantêm esse registro original.</p></div><form method="post" action="{% url 'cronograma:aprovar' ticket.key %}" onsubmit="return confirm('Aprovar este planejamento e preservar suas datas para comparação?');">{% csrf_token %}<button type="submit" class="btn btn-outline-primary"><i class="bi bi-check2-circle" aria-hidden="true"></i> Aprovar planejamento</button></form></div>
+{% endif %}
+
+<section class="cronograma-panel" id="cronograma-gantt" aria-labelledby="gantt-title">
+  <div class="cronograma-panel-heading"><div><div class="cronograma-eyebrow">VISÃO DE GANTT</div><h2 id="gantt-title">Linha do tempo</h2><p>Compare a previsão das etapas, as datas aprovadas e a execução registrada.</p></div><div class="cronograma-gantt-legend"><span><i class="legend-forecast" aria-hidden="true"></i>Previsão atual</span><span><i class="legend-baseline" aria-hidden="true"></i>Plano aprovado</span><span><i class="legend-actual" aria-hidden="true"></i>Execução registrada</span>{% if gantt_hoje_pct is not None %}<span><i class="legend-today" aria-hidden="true"></i>Hoje</span>{% endif %}</div></div>
+  {% if linhas %}
+  <div class="cronograma-gantt-scroll" tabindex="0" role="region" aria-label="Linha do tempo das etapas; role horizontalmente para consultar o período">
+    <div class="cronograma-gantt">
+      <div class="cronograma-gantt-row gantt-axis"><div class="gantt-task-label">Etapa</div><div class="gantt-track">{% for marca in gantt_marcas %}<span class="gantt-tick {% if forloop.first %}gantt-tick-first{% elif forloop.last %}gantt-tick-last{% endif %}" style="left:{{ marca.posicao_pct|unlocalize }}%"><span>{{ marca.rotulo }}</span></span>{% endfor %}</div></div>
+      {% for linha in linhas %}
+      <div class="cronograma-gantt-row">
+        <div class="gantt-task-label"><a href="#etapa-{{ linha.etapa.pk }}"><span class="gantt-task-number">{{ linha.etapa.ordem }}</span>{{ linha.etapa.titulo }}</a><small>{{ linha.etapa.duracao_dias }} {% if linha.etapa.duracao_dias == 1 %}dia útil{% else %}dias úteis{% endif %} · {{ linha.etapa.get_status_display }}</small></div>
+        <div class="gantt-track">
+          {% if gantt_hoje_pct is not None %}<span class="gantt-today" style="left:{{ gantt_hoje_pct|unlocalize }}%" title="Hoje" aria-hidden="true"></span>{% endif %}
+          {% if linha.baseline_inicio_pct is not None %}<span class="gantt-baseline" style="left:{{ linha.baseline_inicio_pct|unlocalize }}%;width:{{ linha.baseline_largura_pct|unlocalize }}%" title="Plano aprovado: {{ linha.inicio_original|date:'d/m/Y' }} a {{ linha.fim_original|date:'d/m/Y' }}"></span>{% endif %}
+          <span class="gantt-forecast {% if linha.etapa.status == 'concluida' %}gantt-complete{% elif linha.etapa.status == 'cancelada' %}gantt-cancelled{% elif linha.etapa.status == 'bloqueada' %}gantt-blocked{% elif linha.atrasada %}gantt-late{% endif %}" style="left:{{ linha.gantt_inicio_pct|unlocalize }}%;width:{{ linha.gantt_largura_pct|unlocalize }}%" title="Previsão: {{ linha.inicio|date:'d/m/Y' }} a {{ linha.fim|date:'d/m/Y' }} — {{ linha.etapa.percentual }}% executado"><span class="gantt-progress-fill" style="width:{{ linha.etapa.percentual|unlocalize }}%"></span><span class="visually-hidden">{{ linha.etapa.titulo }}: {{ linha.inicio|date:'d/m/Y' }} a {{ linha.fim|date:'d/m/Y' }}</span></span>
+          {% if linha.real_inicio_pct is not None %}<span class="gantt-actual{% if linha.real_aberto %} gantt-actual-open{% endif %}" style="left:{{ linha.real_inicio_pct|unlocalize }}%;width:{{ linha.real_largura_pct|unlocalize }}%" title="Execução registrada: {{ linha.etapa.inicio_real|date:'d/m/Y' }}{% if linha.etapa.fim_real %} a {{ linha.etapa.fim_real|date:'d/m/Y' }}{% endif %}"></span>{% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  <p class="cronograma-gantt-footnote">As datas da previsão consideram dias úteis e feriados. Etapas sem dependência podem acontecer em paralelo. Consulte os períodos completos na tabela abaixo.</p>
+  {% else %}<div class="cronograma-empty"><span class="cronograma-empty-icon"><i class="bi bi-bar-chart-steps" aria-hidden="true"></i></span><h3>Vamos organizar as etapas?</h3><p>{% if pode_gerenciar %}Cadastre a primeira atividade para montar a linha do tempo deste serviço.{% else %}As etapas aparecerão aqui quando forem cadastradas pela gestão.{% endif %}</p>{% if pode_gerenciar %}<a href="{% url 'cronograma:etapa_criar' ticket.key %}" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Criar primeira etapa</a>{% endif %}</div>{% endif %}
+</section>
+
+{% if linhas %}
+<section class="cronograma-panel" id="cronograma-etapas" aria-labelledby="etapas-title">
+  <div class="cronograma-panel-heading"><div><div class="cronograma-eyebrow">ACOMPANHAMENTO</div><h2 id="etapas-title">Etapas e responsáveis</h2><p>A ordem organiza a lista; as dependências definem as datas previstas de início.</p></div>{% if pode_gerenciar %}<a href="{% url 'cronograma:etapa_criar' ticket.key %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Nova etapa</a>{% endif %}</div>
+  <div class="cronograma-table-scroll"><table class="cronograma-table cronograma-stage-table">
+    <thead><tr><th scope="col">Ordem / etapa</th><th scope="col">Responsável / executores</th><th scope="col">Depende de</th><th scope="col">Duração</th><th scope="col">Previsão atual</th><th scope="col">Plano aprovado</th><th scope="col">Execução real</th><th scope="col">Andamento</th>{% if pode_gerenciar %}<th scope="col">Ações</th>{% endif %}</tr></thead>
+    <tbody>{% for linha in linhas %}<tr id="etapa-{{ linha.etapa.pk }}">
+      <td><div class="cronograma-stage-name"><span class="gantt-task-number">{{ linha.etapa.ordem }}</span><strong>{{ linha.etapa.titulo }}</strong></div>{% if linha.etapa.descricao %}<div class="cronograma-cell-note">{{ linha.etapa.descricao|truncatechars:180 }}</div>{% endif %}</td>
+      <td>{% if linha.etapa.responsavel %}<strong>{{ linha.etapa.responsavel.get_full_name|default:linha.etapa.responsavel.username }}</strong>{% else %}<span class="cronograma-muted">Não atribuído</span>{% endif %}<div class="cronograma-cell-note">{% for executor in linha.etapa.executores.all %}{{ executor }}{% if not forloop.last %}, {% endif %}{% endfor %}</div></td>
+      <td>{% for anterior in linha.predecessoras %}<a class="cronograma-dependency" href="#etapa-{{ anterior.pk }}">{{ anterior.titulo }}</a>{% empty %}<span class="cronograma-muted">Sem dependências</span>{% endfor %}{% if linha.aguardando %}<span class="cronograma-badge badge-warning">{{ linha.aguardando|length }} pendente{{ linha.aguardando|length|pluralize }}</span>{% endif %}</td>
+      <td class="cronograma-nowrap">{{ linha.etapa.duracao_dias }} {% if linha.etapa.duracao_dias == 1 %}dia útil{% else %}dias úteis{% endif %}</td>
+      <td class="cronograma-date"><span>{{ linha.inicio|date:'d/m/Y' }}</span><span class="cronograma-muted">até {{ linha.fim|date:'d/m/Y' }}</span>{% if linha.atrasada %}<span class="cronograma-badge badge-danger">Previsão vencida</span>{% endif %}</td>
+      <td class="cronograma-date">{% if linha.inicio_original %}<span>{{ linha.inicio_original|date:'d/m/Y' }}</span><span class="cronograma-muted">até {{ linha.fim_original|date:'d/m/Y' }}</span>{% else %}<span class="cronograma-muted">Não registrado</span>{% endif %}</td>
+      <td class="cronograma-date">{% if linha.etapa.inicio_real %}<span>{{ linha.etapa.inicio_real|date:'d/m/Y' }}</span><span class="cronograma-muted">{% if linha.etapa.fim_real %}até {{ linha.etapa.fim_real|date:'d/m/Y' }}{% else %}Sem término registrado{% endif %}</span>{% else %}<span class="cronograma-muted">Sem início registrado</span>{% endif %}{% if linha.concluida_com_atraso %}<span class="cronograma-badge badge-warning">Concluída após a previsão</span>{% endif %}</td>
+      <td><span class="cronograma-badge status-{{ linha.etapa.status }}">{{ linha.etapa.get_status_display }}</span><div class="cronograma-progress-copy"><strong>{{ linha.etapa.percentual }}%</strong></div><progress class="cronograma-progress" value="{{ linha.etapa.percentual }}" max="100" aria-label="Execução de {{ linha.etapa.titulo }}">{{ linha.etapa.percentual }}%</progress>{% if linha.etapa.motivo_bloqueio %}<div class="cronograma-cell-note cronograma-text-warning">{{ linha.etapa.motivo_bloqueio|truncatechars:160 }}</div>{% endif %}</td>
+      {% if pode_gerenciar %}<td><div class="cronograma-row-actions"><a href="{% url 'cronograma:etapa_editar' linha.etapa.pk %}" class="btn btn-sm btn-outline-primary" aria-label="Planejar etapa {{ linha.etapa.titulo }}">Planejar</a><a href="{% url 'cronograma:etapa_andamento' linha.etapa.pk %}" class="btn btn-sm btn-outline-secondary" aria-label="Atualizar andamento de {{ linha.etapa.titulo }}">Andamento</a>{% if not linha.etapa.possui_execucao %}<form method="post" action="{% url 'cronograma:etapa_excluir' linha.etapa.pk %}" onsubmit="return confirm('Excluir esta etapa do planejamento? Etapas com dependentes precisam ter seus vínculos ajustados antes.');">{% csrf_token %}<button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Excluir etapa {{ linha.etapa.titulo }}"><i class="bi bi-trash" aria-hidden="true"></i></button></form>{% endif %}</div></td>{% endif %}
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% if cronograma.observacoes %}<section class="cronograma-panel cronograma-observacoes"><h2>Observações do planejamento</h2><p>{{ cronograma.observacoes|linebreaksbr }}</p></section>{% endif %}
+{% endif %}
+{% endblock %}

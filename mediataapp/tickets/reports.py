@@ -1,10 +1,11 @@
 """Dados do relatório completo, sem alterar o ticket durante a exportação."""
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import models
 from django.utils import formats, timezone
 
+from insumos.models import Insumos
 from .models import Orcamento, Pagamentos
 
 
@@ -27,7 +28,8 @@ LABELS = {
 
 
 def money(value):
-    return 'R$ ' + formats.number_format(value or Decimal('0'), 2, use_l10n=True, force_grouping=True)
+    value = Decimal(value or '0').quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    return 'R$ ' + formats.number_format(value, 2, use_l10n=True, force_grouping=True)
 
 
 def information(instance, exclude=(), include=None, overrides=None):
@@ -62,28 +64,47 @@ def information(instance, exclude=(), include=None, overrides=None):
 def ticket_report(ticket):
     budgets = []
     total_budget = Decimal('0')
+    partial_budget = False
+    type_labels = dict(Insumos.TIPO_CHOISES)
+    unit_labels = dict(Insumos.UNIDADE_MEDIDA_CHOICES)
     for budget in Orcamento.objects.filter(ticket_orcamento=ticket).order_by('data_criacao', 'pk'):
         items = []
         total = Decimal('0')
-        for entry in budget.itemorcamento_set.select_related('item').order_by('pk'):
-            unit_price = entry.item.valor_unit if entry.item and entry.item.valor_unit is not None else Decimal('0')
-            subtotal = entry.quant * unit_price
-            total += subtotal
+        partial = False
+        for entry in budget.itemorcamento_set.select_related('item', 'orcamento__ticket_orcamento').order_by('pk'):
+            data = entry.dados_para_orcamento()
+            valid = data['valido']
+            unit_price = data['valor_unit'] if valid else None
+            subtotal = entry.quant * unit_price if unit_price is not None else None
+            if subtotal is not None:
+                total += subtotal
+            partial = partial or data['parcial'] or not valid
+            components = [{
+                'type': type_labels.get(component['tipo'], component['tipo']),
+                'price': money(component['valor_unit']) if component['valor_unit'] is not None else 'Não informado',
+            } for component in data['componentes']] if valid else []
+            description = data['descricao'] if valid else ''
+            code = data['codigo'] if valid else ''
+            unit = data['unidade'] if valid else ''
             items.append({
-                'name': str(entry.item) if entry.item else 'Insumo removido',
-                'code': entry.item.codigo if entry.item else '—',
-                'type': entry.item.get_tipo_display() if entry.item else '—',
-                'unit': entry.item.get_unidade_display() if entry.item else '—',
-                'quantity': entry.quant, 'price': money(unit_price), 'subtotal': money(subtotal),
+                'name': description or ('Insumo removido' if data['removido'] else 'Insumo indisponível'),
+                'code': code or '—',
+                'type': type_labels.get(data['tipo'], data['tipo']) if valid else '—',
+                'unit': unit_labels.get(unit, unit) or '—',
+                'quantity': entry.quant,
+                'price': money(unit_price) if unit_price is not None else 'Não informado',
+                'subtotal': money(subtotal) if subtotal is not None else 'Não informado',
+                'components': components if len(components) > 1 else [],
             })
         budgets.append({
             'name': budget.orcamento,
             'fields': information(budget, exclude=('ticket_orcamento',), overrides={'valor_total': total}),
-            'items': items, 'total': money(total),
+            'items': items, 'total': money(total), 'partial': partial,
             'materials': [information(obj, exclude=('orcamento_material',)) for obj in budget.material_set.all()],
             'services': [information(obj, exclude=('orcamento_servico',)) for obj in budget.servico_set.all()],
         })
         total_budget += total
+        partial_budget = partial_budget or partial
     payments = list(ticket.pagamentos.order_by('data_pagamento', 'pk'))
     receipts = list(ticket.recebimentos.order_by('data_recebimento', 'pk'))
     paid = sum((p.valor_pagamento or Decimal('0') for p in payments if p.status_pagamento), Decimal('0'))
@@ -100,12 +121,17 @@ def ticket_report(ticket):
         'valor_faturamento': total_budget,
         'valor_equipamento': costs_by_type['E'],
     }
+    financial_basis = (
+        'Os valores de material, mão de obra e equipamento incluem pagamentos realizados e pendentes. '
+        'O custo total inclui todas as categorias de pagamento, e o faturamento corresponde ao total dos itens orçados.'
+    )
+    if partial_budget:
+        financial_basis += ' Há itens sem preço informado; os totais orçados e o faturamento consideram apenas os valores conhecidos.'
     return {
         'ticket': ticket,
         'issued_at': timezone.localtime(),
         'ticket_fields': information(ticket, overrides=financial_values),
-        'financial_basis': 'Os valores de material, mão de obra e equipamento incluem pagamentos realizados e pendentes. '
-                           'O custo total inclui todas as categorias de pagamento, e o faturamento corresponde ao total dos itens orçados.',
+        'financial_basis': financial_basis,
         'client_fields': information(ticket.cliente),
         'collaborator_fields': information(ticket.colaborador, include=(
             'tipo_pessoa', 'nome_completo', 'cpf', 'rg', 'razao_social', 'cnpj',

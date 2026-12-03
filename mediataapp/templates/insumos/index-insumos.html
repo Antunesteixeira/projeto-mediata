@@ -68,28 +68,19 @@
               </div>
               <div class="card-body">
                 <div class="row g-3">
-                  <div class="col-md-6">
+                  <div class="col-12">
                     <label for="id_insumo" class="form-label fw-semibold">Nome do Insumo*</label>
                     <input type="text" name="insumo" id="id_insumo" class="form-control form-control-lg" 
                            value="{{ form.insumo.value|default_if_none:'' }}" 
-                           placeholder="Ex: Cimento, Areia, Tijolo..."
+                           placeholder="Ex: Pintura de parede, instalação de luminária..."
                            required>
-                    <div class="form-text">Nome completo do material ou insumo</div>
+                    <div class="form-text">Nome completo do insumo ou serviço</div>
                     {% if form.insumo.errors %}
                       <div class="text-danger small mt-1">{{ form.insumo.errors.0 }}</div>
                     {% endif %}
                   </div>
 
                   <div class="col-md-6">
-                    <label for="id_tipo" class="form-label fw-semibold">Tipo*</label>
-                    {{ form.tipo }}
-                    <div class="form-text">Categoria do insumo</div>
-                    {% if form.tipo.errors %}
-                      <div class="text-danger small mt-1">{{ form.tipo.errors.0 }}</div>
-                    {% endif %}
-                  </div>
-
-                  <div class="col-md-4">
                     <label for="id_unidade" class="form-label fw-semibold">Unidade*</label>
                     {{ form.unidade }}
                     <div class="form-text">Unidade de medida</div>
@@ -98,19 +89,7 @@
                     {% endif %}
                   </div>
 
-                  <div class="col-md-4">
-                    <label for="{{ form.valor_unit.id_for_label }}" class="form-label fw-semibold">Valor Unitário*</label>
-                    <div class="input-group">
-                      <span class="input-group-text">R$</span>
-                      {{ form.valor_unit }}
-                    </div>
-                    <div class="form-text">Preço por unidade</div>
-                    {% if form.valor_unit.errors %}
-                      <div class="text-danger small mt-1">{{ form.valor_unit.errors.0 }}</div>
-                    {% endif %}
-                  </div>
-
-                  <div class="col-md-4">
+                  <div class="col-md-6">
                     <label for="id_quant" class="form-label fw-semibold">Quantidade</label>
                     <div class="input-group">
                       <input type="number" name="quant" id="id_quant" class="form-control" 
@@ -125,6 +104,64 @@
                     {% endif %}
                   </div>
                 </div>
+              </div>
+            </div>
+            <div class="card border-0 bg-light mb-3" id="composicao-insumo">
+              <div class="card-header bg-transparent border-bottom-0">
+                <h6 class="mb-1 text-primary"><i class="bi bi-calculator me-2"></i>Composição do valor unitário</h6>
+                <p class="small text-muted mb-0">Adicione os tipos que formam o preço de uma unidade deste insumo. Use um valor para cada tipo.</p>
+              </div>
+              <div class="card-body pt-2">
+                {{ composicao_formset.management_form }}
+                {% if composicao_formset.non_form_errors %}<div class="alert alert-danger" role="alert">{{ composicao_formset.non_form_errors }}</div>{% endif %}
+                <div id="composicao-linhas">
+                  {% for componente in composicao_formset %}
+                  <div class="row g-3 align-items-start border rounded p-2 mb-2 bg-white" data-componente-row {% if componente.cleaned_data.DELETE %}hidden{% endif %}>
+                    <div class="col-sm-5">
+                      <label for="{{ componente.tipo.id_for_label }}" class="form-label">Tipo</label>
+                      {{ componente.tipo }}
+                      {% if componente.tipo.errors %}<div class="text-danger small">{{ componente.tipo.errors }}</div>{% endif %}
+                    </div>
+                    <div class="col-sm-5">
+                      <label for="{{ componente.valor_unit.id_for_label }}" class="form-label">Valor por unidade</label>
+                      <div class="input-group"><span class="input-group-text">R$</span>{{ componente.valor_unit }}</div>
+                      {% if componente.valor_unit.errors %}<div class="text-danger small">{{ componente.valor_unit.errors }}</div>{% endif %}
+                    </div>
+                    <div class="col-sm-2 d-flex align-items-end pt-sm-4">
+                      <input type="hidden" name="{{ componente.DELETE.html_name }}" id="{{ componente.DELETE.id_for_label }}" value="{% if componente.cleaned_data.DELETE %}on{% endif %}">
+                      <button type="button" class="btn btn-outline-danger mt-sm-2" data-remover-tipo aria-label="Remover este tipo"><i class="bi bi-trash" aria-hidden="true"></i><span class="d-sm-none ms-1">Remover</span></button>
+                    </div>
+                    {% if componente.non_field_errors %}<div class="col-12 text-danger small">{{ componente.non_field_errors }}</div>{% endif %}
+                  </div>
+                  {% endfor %}
+                </div>
+                <button type="button" class="btn btn-outline-primary btn-sm mt-2" id="adicionar-tipo"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Adicionar tipo</button>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 p-3 bg-white rounded border">
+                  <span class="fw-semibold">Valor unitário final</span>
+                  <output id="composicao-total" class="fw-bold text-primary fs-5" aria-live="polite">{% if total_composicao is not None %}R$ {{ total_composicao|floatformat:"2g" }}{% else %}Informe os valores{% endif %}</output>
+                </div>
+                <div class="form-text mt-2">Todos os valores usam a unidade selecionada acima. A quantidade será informada ao incluir o insumo no orçamento.</div>
+                <template id="componente-vazio">
+                  {% with componente=composicao_formset.empty_form %}
+                  <div class="row g-3 align-items-start border rounded p-2 mb-2 bg-white" data-componente-row {% if componente.cleaned_data.DELETE %}hidden{% endif %}>
+                    <div class="col-sm-5">
+                      <label for="{{ componente.tipo.id_for_label }}" class="form-label">Tipo</label>
+                      {{ componente.tipo }}
+                      {% if componente.tipo.errors %}<div class="text-danger small">{{ componente.tipo.errors }}</div>{% endif %}
+                    </div>
+                    <div class="col-sm-5">
+                      <label for="{{ componente.valor_unit.id_for_label }}" class="form-label">Valor por unidade</label>
+                      <div class="input-group"><span class="input-group-text">R$</span>{{ componente.valor_unit }}</div>
+                      {% if componente.valor_unit.errors %}<div class="text-danger small">{{ componente.valor_unit.errors }}</div>{% endif %}
+                    </div>
+                    <div class="col-sm-2 d-flex align-items-end pt-sm-4">
+                      <input type="hidden" name="{{ componente.DELETE.html_name }}" id="{{ componente.DELETE.id_for_label }}" value="{% if componente.cleaned_data.DELETE %}on{% endif %}">
+                      <button type="button" class="btn btn-outline-danger mt-sm-2" data-remover-tipo aria-label="Remover este tipo"><i class="bi bi-trash" aria-hidden="true"></i><span class="d-sm-none ms-1">Remover</span></button>
+                    </div>
+                    {% if componente.non_field_errors %}<div class="col-12 text-danger small">{{ componente.non_field_errors }}</div>{% endif %}
+                  </div>
+                  {% endwith %}
+                </template>
               </div>
             </div>
           </div>
@@ -186,7 +223,7 @@
             <tr>
               <th>Insumo</th>
               <th>Código</th>
-              <th>Tipo</th>
+              <th>Tipos</th>
               <th>Unidade</th>
               <th>Quant.</th>
               <th>Valor Unitário</th>
@@ -214,7 +251,7 @@
                   <span class="badge bg-secondary">#{{ insumo.codigo|default:"-" }}</span>
                 </td>
                 <td>
-                  <span class="badge bg-info text-dark">{{ insumo.get_tipo_display }}</span>
+                  <span class="badge bg-info text-dark">{{ insumo.descricao_tipos }}</span>
                 </td>
                 <td>
                   <span class="badge bg-light text-dark border">{{ insumo.unidade }}</span>
@@ -225,7 +262,8 @@
                   </span>
                 </td>
                 <td>
-                  <span class="fw-semibold text-success">R$ {{ insumo.valor_unit|floatformat:2 }}</span>
+                  {% if insumo.valor_unit is not None %}<span class="fw-semibold text-success">R$ {{ insumo.valor_unit|floatformat:"2g" }}</span>{% else %}<span class="text-muted">Não informado</span>{% endif %}
+                  {% if insumo.preco_parcial %}<span class="badge bg-warning text-dark ms-1">Parcial</span>{% endif %}
                 </td>
                 <td>
                   <div class="d-flex gap-2 justify-content-center">
@@ -261,6 +299,76 @@
   {% endif %}
 
 </div>
+
+<script>
+(function () {
+  'use strict';
+  const area = document.getElementById('composicao-insumo');
+  if (!area) return;
+  const linhas = document.getElementById('composicao-linhas');
+  const totalForms = document.getElementById('id_componentes-TOTAL_FORMS');
+  const template = document.getElementById('componente-vazio');
+  const adicionar = document.getElementById('adicionar-tipo');
+  const total = document.getElementById('composicao-total');
+  const moeda = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'});
+  const tipos = ['M', 'O', 'S', 'E', 'T'];
+  function ativas() { return Array.from(linhas.querySelectorAll('[data-componente-row]')).filter(linha => !linha.hidden); }
+  function centavos(valor) {
+    const texto = valor.trim();
+    if (!/^\d+(?:[,.]\d{1,2})?$/.test(texto)) return null;
+    const partes = texto.replace(',', '.').split('.');
+    const valorCentavos = Number(partes[0]) * 100 + Number((partes[1] || '').padEnd(2, '0'));
+    return Number.isSafeInteger(valorCentavos) && valorCentavos <= 9999999999 ? valorCentavos : null;
+  }
+  function atualizar() {
+    const rows = ativas();
+    const usados = rows.map(linha => linha.querySelector('[name$="-tipo"]').value);
+    let soma = 0, completo = rows.length > 0;
+    rows.forEach(linha => {
+      const select = linha.querySelector('[name$="-tipo"]');
+      Array.from(select.options).forEach(opcao => { opcao.disabled = !!opcao.value && opcao.value !== select.value && usados.includes(opcao.value); });
+      const valor = centavos(linha.querySelector('[name$="-valor_unit"]').value);
+      if (!select.value || valor === null) completo = false;
+      else soma += valor;
+    });
+    adicionar.disabled = rows.length >= tipos.length;
+    total.textContent = !completo ? 'Informe os valores' : soma > 9999999999 ? 'Total acima do limite' : moeda.format(soma / 100);
+    total.classList.toggle('text-danger', completo && soma > 9999999999);
+    total.classList.toggle('text-primary', !completo || soma <= 9999999999);
+  }
+  adicionar.addEventListener('click', function () {
+    if (ativas().length >= tipos.length) return;
+    let linha = Array.from(linhas.querySelectorAll('[data-componente-row]')).find(row => row.hidden);
+    if (!linha) {
+      const indice = Number(totalForms.value);
+      const bloco = template.innerHTML.replace(/__prefix__/g, String(indice));
+      linhas.insertAdjacentHTML('beforeend', bloco);
+      totalForms.value = String(indice + 1);
+      linha = linhas.lastElementChild;
+    }
+    linha.hidden = false;
+    linha.querySelector('[name$="-DELETE"]').value = '';
+    linha.querySelector('[name$="-valor_unit"]').value = '';
+    linha.querySelectorAll('.text-danger').forEach(erro => erro.remove());
+    const usados = ativas().filter(row => row !== linha).map(row => row.querySelector('[name$="-tipo"]').value);
+    const select = linha.querySelector('[name$="-tipo"]');
+    select.value = tipos.find(tipo => !usados.includes(tipo)) || '';
+    atualizar();
+    linha.querySelector('[name$="-valor_unit"]').focus();
+  });
+  linhas.addEventListener('click', function (event) {
+    const botao = event.target.closest('[data-remover-tipo]');
+    if (!botao) return;
+    const linha = botao.closest('[data-componente-row]');
+    linha.querySelector('[name$="-DELETE"]').value = 'on';
+    linha.hidden = true;
+    atualizar();
+  });
+  linhas.addEventListener('input', atualizar);
+  linhas.addEventListener('change', atualizar);
+  atualizar();
+}());
+</script>
 
 <!-- Scripts do DataTables -->
 {% if not form.instance.id %}

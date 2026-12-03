@@ -1,0 +1,53 @@
+{% load l10n %}
+<section id="dashboard-schedule" class="dashboard-schedule" aria-labelledby="schedule-title">
+  <div class="dashboard-section-heading schedule-heading">
+    <div><h2 id="schedule-title">Cronogramas</h2><p>Progresso, prazos e próximas entregas dos tickets desta visão.</p></div>
+    <a href="{% url 'cronograma:index' %}{% if dashboard_can_view_all and dashboard_schedule.without_schedule %}#tickets-sem-cronograma{% endif %}" class="dashboard-text-link">{% if dashboard_can_view_all and dashboard_schedule.without_schedule %}Planejar tickets{% else %}Ver cronogramas{% endif %} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+  </div>
+
+  <dl class="schedule-metrics">
+    <div><dt><i class="bi bi-calendar2-range" aria-hidden="true"></i> Tickets com cronograma</dt><dd>{{ dashboard_schedule.total }}</dd></div>
+    <div{% if dashboard_schedule.late_stages %} class="schedule-metric-alert"{% endif %}><dt><i class="bi bi-exclamation-circle" aria-hidden="true"></i> Etapas atrasadas</dt><dd>{{ dashboard_schedule.late_stages }}</dd></div>
+    <div><dt><i class="bi bi-calendar2-check" aria-hidden="true"></i> Entregas nos próximos 7 dias</dt><dd>{{ dashboard_schedule.upcoming_count }}</dd></div>
+    <div><dt><i class="bi bi-calendar2-plus" aria-hidden="true"></i> Tickets ativos sem planejamento</dt><dd>{{ dashboard_schedule.without_schedule }}</dd></div>
+  </dl>
+
+  {% if dashboard_schedule.invalid_count %}<p class="schedule-review-note"><i class="bi bi-info-circle" aria-hidden="true"></i><span>{{ dashboard_schedule.invalid_count }} cronograma{{ dashboard_schedule.invalid_count|pluralize }} {% if dashboard_schedule.invalid_count == 1 %}precisa{% else %}precisam{% endif %} de revisão. As previsões ficarão disponíveis após o ajuste das etapas.</span></p>{% endif %}
+
+  <div class="schedule-panels">
+    <article class="dashboard-panel schedule-panel" aria-labelledby="schedule-progress-title">
+      <div class="panel-heading"><div><div class="panel-eyebrow">ANDAMENTO</div><h3 id="schedule-progress-title">Progresso por ticket</h3><p>Até 5 cronogramas, priorizando atrasos e prazos próximos.</p></div><span class="panel-icon"><i class="bi bi-list-task" aria-hidden="true"></i></span></div>
+      {% if dashboard_schedule.progress %}
+      <ul class="schedule-progress-list">
+        {% for item in dashboard_schedule.progress %}
+        <li>
+          <div class="schedule-progress-heading"><a href="{% url 'cronograma:ticket' key=item.key %}" class="schedule-ticket-link">Ticket #{{ item.ticket_codigo }}</a>{% if not item.revisao and not item.sem_etapas %}<strong>{{ item.percentual }}%<span class="visually-hidden"> de progresso</span></strong>{% endif %}</div>
+          <div class="schedule-progress-meta"><span>{{ item.total_etapas }} etapa{{ item.total_etapas|pluralize }}</span>{% if item.fim_previsto %}<span>Término: <time datetime="{{ item.fim_previsto|date:'Y-m-d' }}">{{ item.fim_previsto|date:'d/m/Y' }}</time></span>{% elif item.sem_etapas %}<span>Prazo ainda não definido</span>{% elif item.revisao %}<span>Previsão indisponível</span>{% endif %}</div>
+          {% if not item.revisao and not item.sem_etapas %}<div class="schedule-progress-track" role="progressbar" aria-label="Progresso do ticket {{ item.ticket_codigo }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ item.percentual|unlocalize }}"><span style="width:{{ item.percentual|unlocalize }}%"></span></div>{% endif %}
+          {% if item.revisao or item.sem_etapas or item.late_stages %}<div class="schedule-badges">{% if item.revisao %}<span class="schedule-badge schedule-badge-review">Revisão necessária</span>{% elif item.sem_etapas %}<span class="schedule-badge">Sem etapas cadastradas</span>{% endif %}{% if item.late_stages %}<span class="schedule-badge schedule-badge-late">{{ item.late_stages }} etapa{{ item.late_stages|pluralize }} {% if item.late_stages == 1 %}atrasada{% else %}atrasadas{% endif %}</span>{% endif %}</div>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="schedule-empty"><i class="bi bi-calendar2-range" aria-hidden="true"></i><p>Nenhum cronograma cadastrado nos tickets desta visão.</p><a href="{% url 'cronograma:index' %}" class="dashboard-text-link">Ver cronogramas <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>
+      {% endif %}
+    </article>
+
+    <article class="dashboard-panel schedule-panel" aria-labelledby="schedule-upcoming-title">
+      <div class="panel-heading"><div><div class="panel-eyebrow">PRÓXIMOS 7 DIAS</div><h3 id="schedule-upcoming-title">Próximas entregas</h3><p>De {{ dashboard_schedule.window_start|date:'d/m/Y' }} a {{ dashboard_schedule.window_end|date:'d/m/Y' }} · etapas pendentes.</p></div><span class="panel-icon"><i class="bi bi-calendar3" aria-hidden="true"></i></span></div>
+      {% if dashboard_schedule.upcoming %}
+      <ul class="schedule-upcoming-list">
+        {% for etapa in dashboard_schedule.upcoming %}
+        <li>
+          <time class="schedule-date" datetime="{{ etapa.fim|date:'Y-m-d' }}"><strong>{{ etapa.fim|date:'d' }}</strong><span>{{ etapa.fim|date:'M' }}</span><span class="visually-hidden">{{ etapa.fim|date:'Y' }}</span></time>
+          <div class="schedule-upcoming-body"><div class="schedule-upcoming-heading"><h4>{{ etapa.titulo }}</h4><span class="schedule-badge">{{ etapa.status_label }}</span></div><a href="{% url 'cronograma:ticket' key=etapa.key %}" class="schedule-ticket-link">Ticket #{{ etapa.ticket_codigo }}</a><p class="schedule-responsible"><i class="bi bi-person" aria-hidden="true"></i><span>Responsável: {{ etapa.responsavel_nome }}</span></p></div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% if dashboard_schedule.upcoming_count > 5 %}<p class="schedule-list-note">Exibindo as 5 primeiras de {{ dashboard_schedule.upcoming_count }} entregas previstas.</p>{% endif %}
+      {% else %}
+      <div class="schedule-empty"><i class="bi bi-calendar2-check" aria-hidden="true"></i><p>Nenhuma entrega pendente prevista para este período nos cronogramas disponíveis.</p><a href="{% url 'cronograma:index' %}" class="dashboard-text-link">Consultar cronogramas <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>
+      {% endif %}
+    </article>
+  </div>
+</section>

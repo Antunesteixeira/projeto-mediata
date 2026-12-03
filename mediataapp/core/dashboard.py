@@ -7,6 +7,7 @@ from django.db.models import Prefetch
 from django.utils import timezone
 from django.core.exceptions import ObjectDoesNotExist
 
+from cronograma.dashboard import build_schedule_summary
 from tickets.models import Orcamento, Pagamentos, Recebimentos, Ticket
 
 
@@ -212,6 +213,7 @@ def build_dashboard_context(
         **({"orcamentos": month_budgets, "total_mes": metrics["budget_month"]} if can_view_financial else {}),
         "dashboard_metrics": metrics,
         "dashboard_charts": charts,
+        "dashboard_schedule": build_schedule_summary(tickets, today=now.date()),
         "dashboard_company": company,
         "dashboard_scope": (
             "Visão geral" if is_platform_admin else

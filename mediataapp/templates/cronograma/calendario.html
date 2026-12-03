@@ -1,0 +1,11 @@
+{% extends 'cronograma/_base.html' %}
+
+{% block cronograma_title %}Calendário de trabalho{% endblock %}
+{% block cronograma_content %}
+<header class="cronograma-heading"><div><div class="cronograma-eyebrow">CALENDÁRIO DA EMPRESA</div><h1>Dias de trabalho e feriados</h1><p>{{ empresa.nome_fantasia }}</p></div><a class="btn btn-outline-secondary" href="{% if voltar_url %}{{ voltar_url }}{% else %}{% url 'cronograma:index' %}{% endif %}"><i class="bi bi-arrow-left" aria-hidden="true"></i> Voltar aos cronogramas</a></header>
+<div class="cronograma-notice notice-warning"><i class="bi bi-calendar-week" aria-hidden="true"></i><div><strong>Este calendário é compartilhado pelos cronogramas da empresa.</strong><p>As alterações recalculam as previsões. As datas dos planejamentos já aprovados permanecem preservadas.</p></div></div>
+<section class="cronograma-panel cronograma-form-panel cronograma-calendar-panel"><form method="post" class="cronograma-form">
+  {% csrf_token %}{% include 'cronograma/_campos.html' %}
+  <div class="cronograma-form-actions"><button type="submit" class="btn btn-primary"><i class="bi bi-calendar-check" aria-hidden="true"></i> Salvar calendário</button><a class="btn btn-outline-secondary" href="{% if voltar_url %}{{ voltar_url }}{% else %}{% url 'cronograma:index' %}{% endif %}">Cancelar</a></div>
+</form></section>
+{% endblock %}

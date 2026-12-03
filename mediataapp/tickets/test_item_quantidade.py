@@ -108,6 +108,15 @@ class EditarQuantidadeItemTests(TestCase):
         self.orcamento.refresh_from_db()
         self.assertEqual(self.orcamento.valor_total, Decimal(esperado))
 
+    def registrar_item_com_preco(self, valor):
+        """Prepara o preço antes de criar o item, como em uma nova proposta."""
+        self.insumo.valor_unit = None if valor is None else Decimal(valor)
+        self.insumo.save(update_fields=['valor_unit'])
+        self.item.delete()
+        self.item = ItemOrcamento.objects.create(
+            orcamento=self.orcamento, item=self.insumo, quant=Decimal('2.00'),
+        )
+
     def test_aceita_virgula_e_ponto_com_total_exato_sem_substituir_item(self):
         dados_antes = ItemOrcamento.objects.filter(pk=self.item.pk).values().get()
         catalogo_antes = list(Insumos.objects.order_by('pk').values())
@@ -132,7 +141,7 @@ class EditarQuantidadeItemTests(TestCase):
         self.assertEqual(list(Orcamento.objects.exclude(pk=self.orcamento.pk).order_by('pk').values()), outros_orcamentos_antes)
 
     def test_minimo_positivo_e_aceito_sem_arredondar_quantidade_para_zero(self):
-        Insumos.objects.filter(pk=self.insumo.pk).update(valor_unit=Decimal('100.00'))
+        self.registrar_item_com_preco('100.00')
         response = self.client.post(self.url(), {'quant': '0,01'})
         self.assertEqual(response.status_code, 200)
         self.item.refresh_from_db()
@@ -160,7 +169,7 @@ class EditarQuantidadeItemTests(TestCase):
 
     def test_quantidade_no_limite_decimal_e_valida_quando_total_tambem_cabe(self):
         ItemOrcamento.objects.filter(pk=self.outra_linha.pk).delete()
-        Insumos.objects.filter(pk=self.insumo.pk).update(valor_unit=Decimal('1.00'))
+        self.registrar_item_com_preco('1.00')
         response = self.client.post(self.url(), {'quant': '99999999,99'})
         self.assertEqual(response.status_code, 200)
         self.item.refresh_from_db()
@@ -180,7 +189,7 @@ class EditarQuantidadeItemTests(TestCase):
         self.assert_total('37.00')
 
     def test_preco_ausente_e_preservado_e_total_soma_apenas_linhas_com_valor(self):
-        Insumos.objects.filter(pk=self.insumo.pk).update(valor_unit=None)
+        self.registrar_item_com_preco(None)
         response = self.client.post(self.url(), {'quant': '2,50'})
         self.assertEqual(response.status_code, 200)
         self.item.refresh_from_db()

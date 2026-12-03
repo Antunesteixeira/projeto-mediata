@@ -168,6 +168,9 @@
         </div>
       </div>
       <div class="app-page-actions">
+        {% if pode_ver_cronograma and ticket.empresa_id %}
+        <a href="{% url 'cronograma:ticket' key=ticket.key %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>Cronograma</a>
+        {% endif %}
         {% if pode_operar_tickets %}
         <button type="button" class="btn btn-sm ticket-wa-trigger" data-bs-toggle="modal" data-bs-target="#ticketWhatsAppModal" aria-haspopup="dialog" aria-controls="ticketWhatsAppModal"><i class="bi bi-whatsapp me-1" aria-hidden="true"></i>Enviar pelo WhatsApp</button>
         {% endif %}
@@ -275,32 +278,34 @@
               {% for item in itens_orcamento %}
                 <tr>
                   <td>{{ forloop.counter }}</td>
-                  <td>{{ item.item.codigo }}</td>
+                  <td>{{ item.dados_orcados.codigo|default:"—" }}</td>
                   <td>
                     <form action="{% url 'deletar-item' item.id ticket.key %}" method="post" class="d-inline">{% csrf_token %}<button type="submit" class="btn btn-sm btn-link text-danger p-0 me-1" data-bs-toggle="tooltip" title="Remover">
                       <i class="bi bi-trash"></i>
                     </button></form>
-                    {{ item.item }}
+                    {{ item.dados_orcados.descricao|default:"Insumo indisponível" }}
                   </td>
-                  <td><div class="d-inline-flex align-items-center gap-2 text-nowrap"><span>{{ item.quant|floatformat:2 }}</span>{% if item.item and item.item.empresa_id == ticket.empresa_id %}<button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editarQuantidadeItemModal" data-item-nome="{{ item.item }}" data-quant="{{ item.quant|unlocalize }}" data-url="{% url 'editar-quantidade-item' id=item.pk key=ticket.key %}" title="Editar quantidade" aria-label="Editar quantidade de {{ item.item }}"><i class="bi bi-pencil" aria-hidden="true"></i></button>{% endif %}</div></td>
-                  <td>{{ item.item.unidade }}</td>
-                  <td>R$ {{ item.item.valor_unit }}</td>
+                  <td><div class="d-inline-flex align-items-center gap-2 text-nowrap"><span>{{ item.quant|floatformat:2 }}</span>{% if item.pode_editar_quantidade %}<button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editarQuantidadeItemModal" data-item-nome="{{ item.dados_orcados.descricao }}" data-quant="{{ item.quant|unlocalize }}" data-url="{% url 'editar-quantidade-item' id=item.pk key=ticket.key %}" title="Editar quantidade" aria-label="Editar quantidade de {{ item.dados_orcados.descricao }}"><i class="bi bi-pencil" aria-hidden="true"></i></button>{% endif %}</div></td>
+                  <td>{{ item.dados_orcados.unidade|default:"—" }}</td>
                   <td>
-                    {% if item.item.tipo == 'M' %}
-                      <span class="status-badge bg-info bg-opacity-10 text-info">Material</span>
-                    {% elif item.item.tipo == 'S' %}
-                      <span class="status-badge bg-primary bg-opacity-10 text-primary">Serviço</span>
-                    {% elif item.item.tipo == 'O' %}
-                      <span class="status-badge bg-dark bg-opacity-10 text-dark">Mão de Obra</span>
-                    {% elif item.item.tipo == 'E' %}
-                      <span class="status-badge bg-secondary bg-opacity-10 text-secondary">Equipamento</span>
-                    {% elif item.item.tipo == 'T' %}
-                      <span class="status-badge bg-warning bg-opacity-10 text-warning">Taxa</span>
-                    {% else %}
-                      —
+                    {% if item.dados_orcados.valor_unit is not None %}R$ {{ item.dados_orcados.valor_unit|floatformat:"2g" }}{% else %}<span class="text-muted">Não informado</span>{% endif %}
+                    {% if item.componentes_exibicao|length > 1 %}
+                    <div class="small text-muted mt-1">
+                      {% for componente in item.componentes_exibicao %}
+                      <div>{{ componente.descricao_tipo }}: {% if componente.valor_unit is not None %}R$ {{ componente.valor_unit|floatformat:"2g" }}{% else %}não informado{% endif %}</div>
+                      {% endfor %}
+                    </div>
                     {% endif %}
+                    {% if item.dados_orcados.parcial %}<span class="badge text-bg-warning mt-1">Parcial</span>{% endif %}
                   </td>
-                  <td class="text-end">R$ {{ item.subtotal|floatformat:2 }}</td>
+                  <td>
+                    <div class="d-flex flex-wrap gap-1">
+                    {% for componente in item.componentes_exibicao %}
+                      <span class="status-badge bg-primary bg-opacity-10 text-primary">{{ componente.descricao_tipo }}</span>
+                    {% empty %}—{% endfor %}
+                    </div>
+                  </td>
+                  <td class="text-end">{% if item.subtotal is not None %}R$ {{ item.subtotal|floatformat:"2g" }}{% endif %}</td>
                 </tr>
               {% endfor %}
               <tr class="fw-bold" style="background-color: rgba(248, 249, 250, 0.7)">
@@ -315,6 +320,8 @@
           <i class="bi bi-info-circle me-2"></i>Nenhum item de orçamento cadastrado.
         </div>
       {% endif %}
+
+      {% if orcamento_parcial %}<div class="alert alert-warning small">Orçamento parcial: existem componentes sem preço informado. Os totais consideram apenas os valores conhecidos.</div>{% endif %}
 
       <!-- Anexos do Orçamento -->
       <div class="mt-4">
@@ -471,6 +478,7 @@
                         <span class="status-badge bg-secondary bg-opacity-10 text-secondary">Equipamento</span>
                       {% elif tipo == 'T' %}
                         <span class="status-badge bg-warning bg-opacity-10 text-warning">Taxa</span>
+                      {% else %}<span class="status-badge bg-secondary bg-opacity-10 text-secondary">Outros</span>
                       {% endif %}
                     </td>
                     <td class="text-end">R$ {{ valores.total_orcado|floatformat:2 }}</td>
@@ -918,10 +926,11 @@
                         <div class="mb-3">
                             <span class="text-muted">Preço Unitário:</span>
                             <strong id="precoInsumo" class="d-block">-</strong>
+                            <div id="composicaoInsumo" class="small text-muted mt-1"></div>
                         </div>
                         <div class="mb-3">
                             <label for="quant" class="form-label">Quantidade:</label>
-                            <input type="number" step="0.01" min="0" class="form-control" name="quant" id="quant" required>
+                            <input type="number" step="0.01" min="0.01" class="form-control" name="quant" id="quant" required>
                         </div>
                     </div>
                 </div>
@@ -1122,6 +1131,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const nomeField = document.getElementById('nomeInsumo');
     const unidadeField = document.getElementById('unidadeInsumo');
     const precoField = document.getElementById('precoInsumo');
+    const composicaoField = document.getElementById('composicaoInsumo');
     const formItemOrcamento = document.getElementById('itemorcamento');
     
     let selectedInsumo = null;
@@ -1165,16 +1175,25 @@ document.addEventListener('DOMContentLoaded', function() {
         results.forEach(item => {
             const div = document.createElement('div');
             div.className = 'list-group-item list-group-item-action';
-            div.innerHTML = `
-                <div class="d-flex justify-content-between">
-                    <strong>${item.insumo || item.value}</strong>
-                    <span class="badge bg-secondary">${item.codigo}</span>
-                </div>
-                <div class="d-flex justify-content-between small mt-1">
-                    <span>${item.unidade_display || item.unidade || ''}</span>
-                    <span>R$ ${item.valor_unit}</span>
-                </div>
-            `;
+            const heading = document.createElement('div');
+            heading.className = 'd-flex justify-content-between';
+            const label = document.createElement('strong');
+            label.textContent = item.insumo || item.value;
+            const code = document.createElement('span');
+            code.className = 'badge bg-secondary';
+            code.textContent = item.codigo;
+            heading.append(label, code);
+            const details = document.createElement('div');
+            details.className = 'd-flex justify-content-between small mt-1';
+            const unit = document.createElement('span');
+            unit.textContent = item.unidade_display || item.unidade || '';
+            const price = document.createElement('span');
+            price.textContent = formatarPreco(item.valor_unit);
+            details.append(unit, price);
+            const types = document.createElement('div');
+            types.className = 'small text-muted';
+            types.textContent = item.tipo_display || '';
+            div.append(heading, details, types);
             div.addEventListener('click', function() {
                 selectInsumo(item);
             });
@@ -1183,13 +1202,25 @@ document.addEventListener('DOMContentLoaded', function() {
         insumoResults.style.display = 'block';
     }
     
+    function formatarPreco(value) {
+        if (value === null || value === undefined || value === '') return 'Preço não informado';
+        const number = Number(value);
+        return Number.isFinite(number) ? new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'}).format(number) : 'Preço não informado';
+    }
+
     function selectInsumo(item) {
         selectedInsumo = item;
         insumoSearch.value = item.insumo || item.value;
         codigoField.textContent = item.codigo;
         nomeField.textContent = item.insumo || item.value;
         unidadeField.textContent = item.unidade_display || item.unidade || '-';
-        precoField.textContent = `R$ ${item.valor_unit}`;
+        precoField.textContent = formatarPreco(item.valor_unit);
+        composicaoField.replaceChildren();
+        (item.componentes || []).forEach(componente => {
+            const line = document.createElement('div');
+            line.textContent = `${componente.descricao_tipo}: ${formatarPreco(componente.valor_unit)}`;
+            composicaoField.appendChild(line);
+        });
         itemInsumoField.value = item.id;
         selectedInsumoInfo.style.display = 'block';
         hideResults();

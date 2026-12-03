@@ -1,0 +1,6 @@
+{% extends '_layout/base.html' %}
+{% load static %}
+
+{% block title %}{% block cronograma_title %}Cronograma{% endblock %} | Mediata{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'cronograma/cronograma.css' %}">{% endblock %}
+{% block conteudo %}<div class="cronograma-shell">{% block cronograma_content %}{% endblock %}</div>{% endblock %}
