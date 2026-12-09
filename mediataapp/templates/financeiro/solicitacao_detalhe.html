@@ -1,0 +1,46 @@
+{% extends '_layout/base.html' %}
+{% load static %}
+{% block title %}{{ solicitacao.numero }} | Solicitação de pagamento{% endblock %}
+{% block body_class %}has-financeiro{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'mediata/financeiro.css' %}">
+<link rel="stylesheet" href="{% static 'mediata/solicitacao-pagamento.css' %}">
+{% if pode_enviar_whatsapp %}<link rel="stylesheet" href="{% static 'mediata/solicitacao-whatsapp.css' %}">{% endif %}
+{% endblock %}
+{% block conteudo %}
+<div class="app-page finance-page payment-request-page">
+    <header class="app-page-header flex-wrap">
+        <div><div class="finance-eyebrow">FINANCEIRO · SOLICITAÇÃO DE PAGAMENTO</div><h1 class="app-page-title">{{ solicitacao.numero }}</h1><p class="app-page-description">Emitida em {{ solicitacao.criado_em|date:'d/m/Y H:i' }} por {{ dados.solicitante.nome }}.</p></div>
+        <div class="app-page-actions mw-100"><a href="{{ url_voltar }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Financeiro</a><a href="{% url 'financeiro:solicitacao-pdf' key=solicitacao.key %}" class="btn btn-primary"><i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>Baixar PDF</a>{% if pode_enviar_whatsapp %}<a href="{% url 'financeiro:solicitacao-whatsapp-previa' key=solicitacao.key %}?apresentacao=pagina" class="btn payment-wa-trigger" data-payment-wa-open aria-haspopup="dialog" aria-controls="paymentWhatsAppModal"><i class="bi bi-whatsapp me-1" aria-hidden="true"></i>Enviar por WhatsApp</a>{% endif %}</div>
+    </header>
+    {% if solicitacao.status == 'cancelada' %}<div class="payment-request-alert" role="status"><i class="bi bi-exclamation-circle" aria-hidden="true"></i><div><strong>Solicitação cancelada.</strong> Este documento está disponível para consulta do histórico.</div></div>{% endif %}
+    {% if estado_origem.avisos %}<div class="payment-request-alert" role="status"><i class="bi bi-info-circle" aria-hidden="true"></i><div>{% for aviso in estado_origem.avisos %}<p class="mb-0">{{ aviso }}</p>{% endfor %}</div></div>{% endif %}
+    <div class="payment-request-summary">
+        <section class="card" aria-labelledby="request-origin-title"><div class="card-body">
+            <div class="payment-request-card-heading"><h2 id="request-origin-title">Dados da solicitação</h2><span class="payment-request-status{% if solicitacao.status == 'cancelada' %} payment-request-status-cancelada{% endif %}">{{ solicitacao.get_status_display }}</span></div>
+            <p class="payment-request-total">R$ {{ dados.origem.valor|floatformat:'2g' }}</p>
+            <dl class="payment-request-data payment-request-detail-data"><div><dt>Empresa</dt><dd>{{ dados.empresa.nome }}{% if dados.empresa.documento %}<br>{{ dados.empresa.documento }}{% endif %}</dd></div><div><dt>Descrição</dt><dd>{{ dados.origem.descricao }}</dd></div><div><dt>Origem</dt><dd>{% if dados.origem.ticket_codigo %}Ticket #{{ dados.origem.ticket_codigo }}{% else %}Lançamento manual{% endif %}</dd></div><div><dt>Vencimento</dt><dd>{{ vencimento|date:'d/m/Y' }}</dd></div></dl>
+        </div></section>
+        <section class="card" aria-labelledby="request-party-title"><div class="card-body">
+            <div class="payment-request-card-heading"><h2 id="request-party-title">Colaborador / favorecido</h2><i class="bi bi-person-vcard" aria-hidden="true"></i></div>
+            <dl class="payment-request-data payment-request-detail-data"><div><dt>Nome / razão social</dt><dd>{{ dados.favorecido.nome }}</dd></div><div><dt>CPF / CNPJ</dt><dd>{{ dados.favorecido.documento }}</dd></div><div><dt>Forma de pagamento</dt><dd>{{ dados.pagamento.forma_label }}</dd></div></dl>
+            <p class="payment-request-preserved">Os dados desta solicitação foram registrados no momento da emissão.</p>
+        </div></section>
+    </div>
+    <section class="card payment-request-section" aria-labelledby="request-bank-title"><div class="card-body">
+        <div class="payment-request-card-heading"><h2 id="request-bank-title">{% if dados.pagamento.forma == 'pix' %}Dados para PIX{% else %}Dados bancários{% endif %}</h2><i class="bi bi-bank" aria-hidden="true"></i></div>
+        <dl class="payment-request-data">{% if dados.pagamento.forma == 'pix' %}<div><dt>Tipo de chave</dt><dd>{{ dados.pagamento.tipo_chave_pix_label }}</dd></div><div><dt>Chave PIX</dt><dd>{{ dados.pagamento.chave_pix }}</dd></div>{% else %}<div><dt>Banco</dt><dd>{{ dados.pagamento.banco }}</dd></div><div><dt>Agência</dt><dd>{{ dados.pagamento.agencia }}</dd></div><div><dt>Conta</dt><dd>{{ dados.pagamento.conta }}</dd></div><div><dt>Tipo de conta</dt><dd>{{ dados.pagamento.tipo_conta_label }}</dd></div>{% endif %}</dl>
+    </div></section>
+    {% if dados.observacoes %}<section class="card payment-request-section" aria-labelledby="request-notes-title"><div class="card-body"><h2 id="request-notes-title">Observações</h2><p class="payment-request-observation-text">{{ dados.observacoes }}</p></div></section>{% endif %}
+    <section class="card payment-request-section" aria-labelledby="request-record-title"><div class="card-body">
+        <h2 id="request-record-title">Registro da solicitação</h2>
+        <dl class="payment-request-data"><div><dt>Solicitante</dt><dd>{{ dados.solicitante.nome }}</dd></div><div><dt>Data de emissão</dt><dd>{{ solicitacao.criado_em|date:'d/m/Y H:i' }}</dd></div></dl>
+        {% if solicitacao.status == 'cancelada' %}<div class="payment-request-cancel payment-request-cancellation"><strong>Cancelada em {{ solicitacao.cancelado_em|date:'d/m/Y H:i' }} por {{ solicitacao.cancelado_por_nome|default:'Usuário não identificado' }}.</strong><p>{{ solicitacao.motivo_cancelamento }}</p>{% if nova_solicitacao_url %}<a href="{{ nova_solicitacao_url }}" class="btn btn-outline-primary"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Emitir nova solicitação</a>{% endif %}</div>{% endif %}
+        {% if pode_cancelar %}<details class="payment-request-cancel"{% if cancel_form.errors %} open{% endif %}><summary>Cancelar esta solicitação</summary><form method="post" action="{% url 'financeiro:solicitacao-cancelar' key=solicitacao.key %}" novalidate>{% csrf_token %}{% for error in cancel_form.non_field_errors %}<div class="payment-request-error" role="alert">{{ error }}</div>{% endfor %}<label class="form-label" for="{{ cancel_form.motivo.id_for_label }}">Motivo do cancelamento</label>{{ cancel_form.motivo }}{% for error in cancel_form.motivo.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}<button type="submit" class="btn btn-outline-danger"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Confirmar cancelamento</button></form></details>{% endif %}
+    </div></section>
+    {% if historico %}<section class="card payment-request-section" aria-labelledby="request-history-title"><div class="card-body"><h2 id="request-history-title">Histórico deste lançamento</h2><ul class="payment-request-history">{% for anterior in historico %}<li><a href="{% url 'financeiro:solicitacao-detalhe' key=anterior.key %}">{{ anterior.numero }}</a><span>{{ anterior.get_status_display }}</span><time datetime="{{ anterior.criado_em|date:'c' }}">{{ anterior.criado_em|date:'d/m/Y H:i' }}</time></li>{% endfor %}</ul></div></section>{% endif %}
+    <p class="payment-request-detail-footer"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Documento para solicitação interna. A quitação é registrada no lançamento financeiro após o pagamento.</p>
+</div>
+{% if pode_enviar_whatsapp %}{% include 'financeiro/_modal-solicitacao-whatsapp.html' %}{% endif %}
+{% endblock %}
+{% block extra_js %}{% if pode_enviar_whatsapp %}<script src="{% static 'mediata/solicitacao-whatsapp.js' %}" defer></script>{% endif %}{% endblock %}

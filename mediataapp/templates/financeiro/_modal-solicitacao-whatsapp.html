@@ -1,0 +1,28 @@
+<div class="modal fade payment-wa-modal" id="paymentWhatsAppModal" tabindex="-1" aria-labelledby="payment-wa-title" aria-describedby="payment-wa-intro" aria-hidden="true" data-solicitacao-numero="{{ solicitacao.numero }}" data-url-previa="{% url 'financeiro:solicitacao-whatsapp-previa' key=solicitacao.key %}" data-url-enviar="{% url 'financeiro:solicitacao-whatsapp-enviar' key=solicitacao.key %}">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="payment-wa-modal-heading"><span class="payment-wa-heading-icon"><i class="bi bi-whatsapp" aria-hidden="true"></i></span><div><span class="payment-wa-eyebrow">{{ solicitacao.numero }}</span><h2 class="modal-title" id="payment-wa-title">Enviar solicitação por WhatsApp</h2></div></div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar" data-payment-wa-close></button>
+            </div>
+            <div class="modal-body">
+                <p class="payment-wa-intro" id="payment-wa-intro">Confira o favorecido, a mensagem e o PDF antes de confirmar. O envio usa o WhatsApp da empresa <strong>{{ dados.empresa.nome }}</strong>.</p>
+                <div class="payment-wa-loading" id="payment-wa-loading" role="status" hidden><span class="spinner-border spinner-border-sm" aria-hidden="true"></span><span>Preparando a prévia…</span></div>
+                <div class="payment-wa-result" id="payment-wa-result" role="status" aria-live="polite" hidden><strong id="payment-wa-result-title"></strong><p id="payment-wa-result-message"></p></div>
+                <div id="payment-wa-preview" hidden>
+                    <div class="payment-wa-recipient"><span class="payment-wa-recipient-icon"><i class="bi bi-person-check" aria-hidden="true"></i></span><div><span>Colaborador / favorecido destinatário</span><strong id="payment-wa-recipient-name"></strong><small id="payment-wa-recipient-phone"></small></div></div>
+                    <div class="payment-wa-message-heading"><h3>Prévia da mensagem</h3><span><i class="bi bi-chat-text" aria-hidden="true"></i>WhatsApp</span></div>
+                    <pre class="payment-wa-message" id="payment-wa-message"></pre>
+                    <div class="payment-wa-attachment"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i><div><span>PDF anexado</span><strong id="payment-wa-file-name"></strong><small>Solicitação com os dados preservados na emissão.</small></div></div>
+                    <div class="payment-wa-last" id="payment-wa-last" hidden><div><span>Último envio</span><strong id="payment-wa-last-state"></strong></div><p id="payment-wa-last-detail"></p><p id="payment-wa-last-message"></p></div>
+                </div>
+                <div class="payment-wa-review" id="payment-wa-review" hidden><div class="form-check"><input type="checkbox" class="form-check-input" id="payment-wa-reviewed"><label class="form-check-label" for="payment-wa-reviewed">Conferi a conversa no WhatsApp antes de preparar outra tentativa.</label></div></div>
+                <form id="payment-wa-form" method="post" action="{% url 'financeiro:solicitacao-whatsapp-enviar' key=solicitacao.key %}">{% csrf_token %}<input type="hidden" name="confirmacao" id="payment-wa-confirmation"></form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-primary payment-wa-refresh" id="payment-wa-refresh" hidden><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i><span>Revisar prévia</span></button>
+                <div class="payment-wa-footer-actions"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" id="payment-wa-cancel" data-payment-wa-close>Cancelar</button><button type="submit" form="payment-wa-form" class="btn payment-wa-confirm" id="payment-wa-confirm" disabled><i class="bi bi-whatsapp" aria-hidden="true"></i><span>Confirmar envio</span></button></div>
+            </div>
+        </div>
+    </div>
+</div>

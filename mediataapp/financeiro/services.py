@@ -26,7 +26,7 @@ COUNT_KEYS = (
 )
 ROW_FIELDS = (
     'origem', 'operacao', 'origem_id', 'ticket_id', 'ticket_codigo', 'ticket_key',
-    'empresa_nome', 'descricao', 'contraparte', 'vencimento', 'valor',
+    'empresa_nome', 'empresa_ativa', 'descricao', 'contraparte', 'vencimento', 'valor',
     'situacao', 'quitacao', 'sem_valor', 'legado_sem_quitacao',
     'confirmacao_divergente', 'ordem_sem_vencimento',
 )
@@ -162,6 +162,7 @@ def _linhas(fonte, credito, hoje):
         origem_id=F('pk'), ticket_id=F(f'{parent}_id'),
         ticket_codigo=F(f'{parent}__ticket'), ticket_key=F(f'{parent}__key'),
         empresa_nome=Coalesce(f'{parent}__empresa__nome_fantasia', Value('Sem empresa')),
+        empresa_ativa=Coalesce(f'{parent}__empresa__ativo', Value(False), output_field=BooleanField()),
         descricao=descricao, contraparte=contraparte,
         vencimento=F('data_vencimento'), valor=Cast('valor_recebimento' if credito else 'valor_pagamento', DecimalField(max_digits=12, decimal_places=2)),
         situacao=Case(
@@ -185,6 +186,7 @@ def _linhas_manuais(manuais, hoje):
         ticket_codigo=Value(None, output_field=CharField()),
         ticket_key=Value(None, output_field=UUIDField()),
         empresa_nome=F('empresa__nome_fantasia'),
+        empresa_ativa=F('empresa__ativo'),
         vencimento=F('data_vencimento'),
         situacao=Case(
             When(operacao='credito', liquidado=True, then=Value('recebido')),

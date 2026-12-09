@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="utf-8">
+    <title>Solicitação de pagamento {{ solicitacao.numero }}</title>
+    <style>
+        @page { size:A4; margin:15mm; @bottom-left { content:"Solicitação interna de pagamento"; font-family:Arial,sans-serif; font-size:8pt; color:#666; } @bottom-right { content:"Página " counter(page) " de " counter(pages); font-family:Arial,sans-serif; font-size:8pt; color:#666; } }
+        * { box-sizing:border-box; }
+        body { margin:0; font-family:Arial,"DejaVu Sans",sans-serif; color:#303030; font-size:10pt; line-height:1.5; }
+        header { display:table; width:100%; border-top:3pt solid #555; padding-top:4mm; margin-bottom:6mm; }
+        .logo { display:table-cell; width:32mm; padding-right:5mm; vertical-align:middle; }
+        .logo img { width:27mm; max-height:18mm; object-fit:contain; }
+        .heading { display:table-cell; vertical-align:middle; }
+        h1 { font-size:17pt; line-height:1.3; color:#333; margin:0 0 1mm; }
+        .heading p { color:#666; font-size:9pt; margin:0; }
+        .ref { display:table-cell; width:37mm; text-align:right; vertical-align:middle; font-size:9pt; }
+        .ref strong { display:block; font-size:10pt; color:#333; }
+        .notice { border:1pt solid #a3a3a3; background:#f0f0f0; padding:3mm; margin-bottom:5mm; font-size:9pt; break-inside:avoid; }
+        .notice p { margin:0; }
+        .cancelled { border-color:#8c6050; color:#754f42; }
+        .section { margin-bottom:5mm; }
+        h2 { margin:0; padding:2mm 3mm; font-size:10pt; color:#333; background:#e7e7e7; border:0.6pt solid #c5c5c5; border-bottom:0; }
+        table { border-collapse:collapse; width:100%; table-layout:fixed; }
+        th,td { padding:2.7mm 3mm; border:0.6pt solid #c5c5c5; vertical-align:top; overflow-wrap:anywhere; }
+        th { width:30%; font-size:9pt; font-weight:600; color:#656565; text-align:left; background:#fafafa; }
+        td { white-space:pre-line; }
+        tr { break-inside:avoid; }
+        .amount { font-size:17pt; font-weight:700; }
+        .observations { border:0.6pt solid #c5c5c5; padding:3mm; white-space:pre-line; overflow-wrap:anywhere; }
+        .record { font-size:8.5pt; color:#666; margin:3mm 0 0; }
+        .signature { break-inside:avoid; margin:15mm auto 0; width:105mm; text-align:center; padding-top:5mm; border-top:0.6pt solid #999; font-size:9pt; color:#555; }
+        .footer-note { margin-top:7mm; color:#686868; font-size:8.5pt; }
+    </style>
+</head>
+<body>
+    <header>{% if logo_data_uri %}<div class="logo"><img src="{{ logo_data_uri }}" alt="Logo Mediata"></div>{% endif %}<div class="heading"><h1>SOLICITAÇÃO<br>DE PAGAMENTO</h1><p>{{ dados.empresa.nome }}</p>{% if dados.empresa.documento %}<p>{{ dados.empresa.documento }}</p>{% endif %}</div><div class="ref"><strong>{{ solicitacao.numero }}</strong>{{ solicitacao.get_status_display }}<br>{{ solicitacao.criado_em|date:'d/m/Y H:i' }}</div></header>
+    {% if solicitacao.status == 'cancelada' %}<div class="notice cancelled"><strong>SOLICITAÇÃO CANCELADA</strong><p>Cancelada em {{ solicitacao.cancelado_em|date:'d/m/Y H:i' }} por {{ solicitacao.cancelado_por_nome|default:'Usuário não identificado' }}. Documento para consulta do histórico.</p><p>Motivo: {{ solicitacao.motivo_cancelamento }}</p></div>{% endif %}
+    {% if estado_origem.avisos %}<div class="notice">{% for aviso in estado_origem.avisos %}<p>{{ aviso }}</p>{% endfor %}</div>{% endif %}
+    <section class="section"><h2>DADOS DO PAGAMENTO</h2><table><tbody><tr><th scope="row">Valor solicitado</th><td class="amount">R$ {{ dados.origem.valor|floatformat:'2g' }}</td></tr><tr><th scope="row">Vencimento</th><td>{{ vencimento|date:'d/m/Y' }}</td></tr><tr><th scope="row">Descrição</th><td>{{ dados.origem.descricao }}</td></tr><tr><th scope="row">Origem</th><td>{% if dados.origem.ticket_codigo %}Ticket #{{ dados.origem.ticket_codigo }}{% else %}Lançamento manual{% endif %}</td></tr><tr><th scope="row">Forma de pagamento</th><td>{{ dados.pagamento.forma_label }}</td></tr></tbody></table></section>
+    <section class="section"><h2>COLABORADOR / FAVORECIDO</h2><table><tbody><tr><th scope="row">Nome / razão social</th><td>{{ dados.favorecido.nome }}</td></tr><tr><th scope="row">CPF / CNPJ</th><td>{{ dados.favorecido.documento }}</td></tr></tbody></table></section>
+    <section class="section"><h2>{% if dados.pagamento.forma == 'pix' %}DADOS PARA PIX{% else %}DADOS BANCÁRIOS{% endif %}</h2><table><tbody>{% if dados.pagamento.forma == 'pix' %}<tr><th scope="row">Tipo de chave</th><td>{{ dados.pagamento.tipo_chave_pix_label }}</td></tr><tr><th scope="row">Chave PIX</th><td>{{ dados.pagamento.chave_pix }}</td></tr>{% else %}<tr><th scope="row">Banco</th><td>{{ dados.pagamento.banco }}</td></tr><tr><th scope="row">Agência</th><td>{{ dados.pagamento.agencia }}</td></tr><tr><th scope="row">Conta</th><td>{{ dados.pagamento.conta }}</td></tr><tr><th scope="row">Tipo de conta</th><td>{{ dados.pagamento.tipo_conta_label }}</td></tr>{% endif %}</tbody></table></section>
+    {% if dados.observacoes %}<section class="section"><h2>OBSERVAÇÕES</h2><div class="observations">{{ dados.observacoes }}</div></section>{% endif %}
+    <p class="record">Solicitação emitida por {{ dados.solicitante.nome }} em {{ solicitacao.criado_em|date:'d/m/Y H:i' }}. Dados preservados conforme a emissão.</p>
+    <div class="signature">{{ dados.solicitante.nome }}<br>Responsável pela solicitação</div>
+    <p class="footer-note">Documento para solicitação interna. A quitação é registrada no lançamento financeiro após o pagamento.</p>
+</body>
+</html>

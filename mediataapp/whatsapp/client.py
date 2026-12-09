@@ -1,5 +1,7 @@
 """Cliente Evolution API v2, com operações explícitas e sem tentativas automáticas."""
 
+import base64
+import re
 from urllib.parse import quote, urlsplit
 
 import requests
@@ -120,4 +122,24 @@ class EvolutionClient:
     def enviar_texto(self, nome, numero, texto):
         return self._request('POST', f'/message/sendText/{quote(nome, safe="")}', payload={
             'number': numero, 'text': texto,
+        })
+
+    def enviar_documento(self, nome, numero, documento, nome_arquivo, legenda):
+        """Envia PDF incorporado, sem publicar URL ou permitir busca de arquivos.
+
+        Contrato SendMediaDto da Evolution API 2.3.8: mediatype, mimetype,
+        fileName e media em base64 (src/api/dto/sendMessage.dto.ts).
+        """
+        if (
+            not isinstance(documento, bytes) or not documento.startswith(b'%PDF-')
+            or len(documento) > 8 * 1024 * 1024
+            or not isinstance(nome_arquivo, str)
+            or not re.fullmatch(r'[A-Za-z0-9_.-]{1,160}\.pdf', nome_arquivo)
+            or not isinstance(legenda, str) or len(legenda) > 1024
+        ):
+            raise EvolutionError('invalid_response')
+        return self._request('POST', f'/message/sendMedia/{quote(nome, safe="")}', payload={
+            'number': numero, 'mediatype': 'document', 'mimetype': 'application/pdf',
+            'fileName': nome_arquivo, 'caption': legenda,
+            'media': base64.b64encode(documento).decode('ascii'), 'linkPreview': False,
         })

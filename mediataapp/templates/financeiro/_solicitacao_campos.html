@@ -1,0 +1,29 @@
+{% if origem_avisos %}<div class="payment-request-alert" role="status"><i class="bi bi-info-circle" aria-hidden="true"></i><div><strong>Confira o lançamento antes de emitir.</strong>{% for aviso in origem_avisos %}<p class="mb-0">{{ aviso }}</p>{% endfor %}{% if corrigir_origem_url %}<a class="btn btn-sm btn-outline-primary mt-2" href="{{ corrigir_origem_url }}">Corrigir lançamento</a>{% endif %}</div></div>{% endif %}
+<form method="post" action="{{ url_post }}" data-payment-request-form data-favorecido-url="{{ dados_favorecido_url }}" data-origem-invalida="{% if origem_avisos %}true{% else %}false{% endif %}" novalidate>
+    {% csrf_token %}
+    {{ form.conferencia_token }}
+    <div class="payment-request-origin">
+        <div><span class="payment-request-eyebrow">DÉBITO A SOLICITAR</span><h3>{{ origem.descricao }}</h3><p>{{ origem.empresa_nome }} · {% if origem.ticket_codigo %}Ticket #{{ origem.ticket_codigo }}{% else %}Lançamento manual{% endif %}</p></div>
+        <div class="payment-request-origin-amount"><strong>{% if origem.valor is not None %}R$ {{ origem.valor|floatformat:'2g' }}{% else %}Valor não informado{% endif %}</strong><span>Vencimento: {% if origem.vencimento %}{{ origem.vencimento|date:'d/m/Y' }}{% else %}não informado{% endif %}</span></div>
+    </div>
+    <p class="payment-request-intro">Selecione o cadastro que receberá o pagamento e confira os dados utilizados nesta solicitação.</p>
+    {% if form.errors %}<div class="payment-request-error" role="alert" tabindex="-1" data-payment-request-errors><i class="bi bi-exclamation-circle" aria-hidden="true"></i><div><strong>A solicitação ainda não foi emitida.</strong><p>Corrija os itens abaixo e confirme os dados novamente.</p><ul>{% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}{% for field in form %}{% for error in field.errors %}<li>{{ field.label }}: {{ error }}</li>{% endfor %}{% endfor %}</ul></div></div>{% endif %}
+    <div class="payment-request-fields">
+        <div><label class="form-label" for="{{ form.favorecido.id_for_label }}">Colaborador / favorecido <span aria-hidden="true">*</span></label>{{ form.favorecido }}{% for error in form.favorecido.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}</div>
+        <div><label class="form-label" for="{{ form.forma_pagamento.id_for_label }}">Forma de pagamento <span aria-hidden="true">*</span></label>{{ form.forma_pagamento }}{% for error in form.forma_pagamento.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}</div>
+    </div>
+    <div class="payment-request-preview" data-payment-preview data-completo="{{ preview.completo|yesno:'true,false,false' }}" aria-live="polite" aria-atomic="true" aria-busy="false">
+        {% if preview %}
+        <div class="payment-request-preview-title"><i class="bi bi-bank" aria-hidden="true"></i><h4>Dados do favorecido</h4></div>
+        <dl class="payment-request-data">
+            <div><dt>Nome / razão social</dt><dd>{{ preview.favorecido.nome|default:'Não informado' }}</dd></div><div><dt>CPF / CNPJ</dt><dd>{{ preview.favorecido.documento|default:'Não informado' }}</dd></div>
+            {% if preview.pagamento.forma == 'pix' %}<div><dt>Tipo de chave PIX</dt><dd>{{ preview.pagamento.tipo_chave_pix_label|default:'Não informado' }}</dd></div><div><dt>Chave PIX</dt><dd>{{ preview.pagamento.chave_pix|default:'Não informada' }}</dd></div>{% else %}<div><dt>Banco</dt><dd>{{ preview.pagamento.banco|default:'Não informado' }}</dd></div><div><dt>Agência</dt><dd>{{ preview.pagamento.agencia|default:'Não informada' }}</dd></div><div><dt>Conta</dt><dd>{{ preview.pagamento.conta|default:'Não informada' }}</dd></div><div><dt>Tipo de conta</dt><dd>{{ preview.pagamento.tipo_conta_label|default:'Não informado' }}</dd></div>{% endif %}
+        </dl>
+        {% if preview.pendencias %}<div class="payment-request-incomplete"><strong>Complete o cadastro antes de emitir:</strong><ul>{% for pendencia in preview.pendencias %}<li>{{ pendencia }}</li>{% endfor %}</ul></div>{% endif %}
+        {% else %}<p class="payment-request-preview-empty"><i class="bi bi-person-vcard" aria-hidden="true"></i>Selecione o favorecido e a forma de pagamento para conferir o cadastro.</p>{% endif %}
+    </div>
+    <div class="payment-request-preview-actions"><button type="submit" class="btn btn-sm btn-outline-secondary" name="acao" value="conferir" formnovalidate><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Conferir dados</button><span>Os dados são preenchidos a partir do cadastro do favorecido.</span></div>
+    <div class="payment-request-observations"><label class="form-label" for="{{ form.observacoes.id_for_label }}">Observações</label>{{ form.observacoes }}{% for error in form.observacoes.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}</div>
+    <div class="payment-request-confirmation"><div class="form-check">{{ form.confirmar_dados }}<label class="form-check-label" for="{{ form.confirmar_dados.id_for_label }}">Conferi o favorecido, a titularidade e os dados de pagamento.</label></div>{% for error in form.confirmar_dados.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}<p>A solicitação registra os dados conferidos. A quitação será registrada quando o pagamento for realizado.</p></div>
+    <div class="payment-request-form-actions"><a href="{{ voltar_url }}" class="btn btn-outline-secondary" data-payment-request-close>Voltar</a><button type="submit" name="acao" value="emitir" class="btn btn-primary" data-payment-request-submit{% if origem_avisos %} disabled{% endif %}><i class="bi bi-file-earmark-check me-1" aria-hidden="true"></i>Emitir solicitação</button></div>
+</form>

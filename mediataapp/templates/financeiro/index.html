@@ -6,6 +6,7 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'mediata/financeiro.css' %}">
 <link rel="stylesheet" href="{% static 'mediata/manual-financeiro.css' %}">
+<link rel="stylesheet" href="{% static 'mediata/solicitacao-pagamento.css' %}">
 {% endblock %}
 
 {% block conteudo %}
@@ -107,19 +108,19 @@
         <div class="table-responsive finance-table-wrap" tabindex="0" role="region" aria-label="Tabela de lançamentos financeiros, com rolagem horizontal">
             <table class="table table-hover align-middle finance-table">
                 <caption class="visually-hidden">Pagamentos, recebimentos e lançamentos manuais que correspondem aos filtros selecionados.</caption>
-                <thead><tr><th scope="col">Operação</th><th scope="col">Origem / ticket</th><th scope="col">Descrição</th><th scope="col">Cliente / Favorecido</th><th scope="col">Vencimento</th><th scope="col" class="text-end">Valor</th><th scope="col">Situação</th><th scope="col">Quitação</th><th scope="col" class="text-end">Ações</th></tr></thead>
+                <thead><tr><th scope="col">Operação</th><th scope="col">Origem / ticket</th><th scope="col">Descrição</th><th scope="col">Colaboradores / Favorecido</th><th scope="col">Vencimento</th><th scope="col" class="text-end">Valor</th><th scope="col">Situação</th><th scope="col">Quitação</th><th scope="col" class="text-end">Ações</th></tr></thead>
                 <tbody>
                 {% for lancamento in lancamentos %}
                     <tr>
                         <td><span class="finance-operation finance-operation-{{ lancamento.operacao }}"><i class="bi {% if lancamento.operacao == 'credito' %}bi-arrow-down-left{% else %}bi-arrow-up-right{% endif %}" aria-hidden="true"></i>{{ lancamento.operacao_label }}</span></td>
                         <td>{% if lancamento.ticket_key %}<a class="finance-ticket" href="{% url 'exibir-ticket' lancamento.ticket_key %}">#{{ lancamento.ticket_codigo }}</a>{% else %}<span class="finance-cell-secondary"><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Manual</span>{% endif %}{% if user.is_superuser %}<span class="finance-cell-secondary finance-company">{{ lancamento.empresa_nome|default:'Sem empresa' }}</span>{% endif %}</td>
                         <td class="finance-description">{{ lancamento.descricao|default:'Sem descrição' }}{% if lancamento.confirmacao_divergente %}<span class="finance-cell-warning"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> Revisar confirmação</span>{% endif %}</td>
-                        <td class="finance-counterparty">{{ lancamento.contraparte|default:'Não informado' }}</td>
+                        <td class="finance-counterparty">{{ lancamento.favorecido_nome|default:lancamento.contraparte|default:'Não informado' }}{% if lancamento.solicitacao_numero %}<span class="finance-cell-secondary payment-request-ledger-note">{{ lancamento.solicitacao_numero }} · {{ lancamento.solicitacao_status_label }}</span>{% endif %}</td>
                         <td class="finance-date">{% if lancamento.vencimento %}{{ lancamento.vencimento|date:'d/m/Y' }}{% else %}<span class="finance-cell-warning">Não informado</span>{% endif %}</td>
                         <td class="text-end finance-amount">{% if lancamento.sem_valor %}<span class="finance-cell-warning">Não informado</span>{% else %}R$ {{ lancamento.valor|floatformat:'2g' }}{% endif %}</td>
                         <td><span class="finance-status finance-status-{{ lancamento.situacao }}">{% if lancamento.situacao == 'pago' or lancamento.situacao == 'recebido' %}<i class="bi bi-check2-circle" aria-hidden="true"></i>{% elif lancamento.situacao == 'vencido' %}<i class="bi bi-exclamation-circle" aria-hidden="true"></i>{% else %}<i class="bi bi-clock" aria-hidden="true"></i>{% endif %}{{ lancamento.situacao_label }}</span></td>
                         <td class="finance-date">{% if lancamento.quitacao %}{{ lancamento.quitacao|date:'d/m/Y' }}{% elif lancamento.legado_sem_quitacao %}<span class="finance-cell-warning">Não informada</span>{% else %}<span class="finance-cell-secondary">—</span>{% endif %}</td>
-                        <td class="text-end"><a class="btn btn-sm btn-outline-primary finance-edit" href="{{ lancamento.url_edicao }}" aria-label="{% if lancamento.sem_valor or not lancamento.vencimento or lancamento.legado_sem_quitacao or lancamento.confirmacao_divergente %}Corrigir{% else %}Editar{% endif %} {{ lancamento.operacao_label|lower }}{% if lancamento.ticket_key %} do ticket {{ lancamento.ticket_codigo }}{% else %} manual: {{ lancamento.descricao }}{% endif %}"><i class="bi bi-pencil" aria-hidden="true"></i>{% if lancamento.sem_valor or not lancamento.vencimento or lancamento.legado_sem_quitacao or lancamento.confirmacao_divergente %}Corrigir{% else %}Editar{% endif %}</a></td>
+                        <td class="text-end"><div class="payment-request-ledger-actions"><a class="btn btn-sm btn-outline-primary finance-edit" href="{{ lancamento.url_edicao }}" aria-label="{% if lancamento.sem_valor or not lancamento.vencimento or lancamento.legado_sem_quitacao or lancamento.confirmacao_divergente %}Corrigir{% else %}Editar{% endif %} {{ lancamento.operacao_label|lower }}{% if lancamento.ticket_key %} do ticket {{ lancamento.ticket_codigo }}{% else %} manual: {{ lancamento.descricao }}{% endif %}"><i class="bi bi-pencil" aria-hidden="true"></i>{% if lancamento.sem_valor or not lancamento.vencimento or lancamento.legado_sem_quitacao or lancamento.confirmacao_divergente %}Corrigir{% else %}Editar{% endif %}</a>{% if lancamento.url_solicitacao %}<a class="btn btn-sm {% if lancamento.solicitacao_existente %}btn-outline-secondary{% else %}btn-outline-primary{% endif %} payment-request-ledger-button" href="{{ lancamento.url_solicitacao }}"{% if not lancamento.solicitacao_existente %} data-payment-request-open aria-haspopup="dialog"{% endif %}><i class="bi {% if lancamento.solicitacao_existente %}bi-file-earmark-text{% else %}bi-send{% endif %}" aria-hidden="true"></i>{% if lancamento.solicitacao_existente %}Ver solicitação{% else %}Solicitar pagamento{% endif %}</a>{% endif %}</div></td>
                     </tr>
                 {% endfor %}
                 </tbody>
@@ -142,9 +143,11 @@
     <p class="finance-footnote"><i class="bi bi-info-circle" aria-hidden="true"></i> Os totais consideram todos os lançamentos dos filtros, inclusive outras páginas. Valores sem informação ficam fora das somas.</p>
 </div>
 {% include 'financeiro/_modal-lancamento-manual.html' %}
+{% include 'financeiro/_modal-solicitacao-pagamento.html' %}
 {% endblock %}
 
 {% block extra_js %}
 <script src="{% static 'mediata/financeiro.js' %}" defer></script>
 <script src="{% static 'mediata/manual-financeiro.js' %}" defer></script>
+<script src="{% static 'mediata/solicitacao-pagamento.js' %}" defer></script>
 {% endblock %}

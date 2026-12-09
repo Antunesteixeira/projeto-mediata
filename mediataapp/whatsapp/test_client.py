@@ -1,5 +1,7 @@
 """O transporte Evolution v2 é simulado; nenhuma mensagem é enviada."""
 
+import base64
+
 from unittest.mock import patch
 
 import requests
@@ -165,5 +167,51 @@ class EvolutionClientTests(SimpleTestCase):
         self.http.side_effect = requests.exceptions.Timeout('CONTEUDO-PRIVADO-DO-PROVIDER')
         with self.assertRaises(EvolutionError) as recebido:
             EvolutionClient().enviar_texto(self.nome, '5511999990001', 'Mensagem fictícia')
+        self.assert_erro_seguro(recebido.exception, codigo='timeout')
+        self.http.assert_called_once()
+
+    def test_documento_pdf_e_incorporado_na_instancia_correta_sem_url_publica(self):
+        documento = b'%PDF-1.7 documento ficticio'
+        EvolutionClient().enviar_documento(
+            self.nome, '5511999990001', documento,
+            'SP-2026-000001.pdf', 'Solicitação SP-2026-000001',
+        )
+        args, kwargs = self.http.call_args
+        self.assertEqual(args, (
+            'POST', settings.EVOLUTION_API_URL.rstrip('/') + '/message/sendMedia/' + self.nome,
+        ))
+        payload = kwargs['json']
+        self.assertEqual(payload['mediatype'], 'document')
+        self.assertEqual(payload['mimetype'], 'application/pdf')
+        self.assertEqual(payload['number'], '5511999990001')
+        self.assertEqual(payload['fileName'], 'SP-2026-000001.pdf')
+        self.assertEqual(payload['caption'], 'Solicitação SP-2026-000001')
+        self.assertEqual(base64.b64decode(payload['media'], validate=True), documento)
+        self.assertFalse(payload['linkPreview'])
+        self.assertEqual(kwargs['headers']['apikey'], settings.EVOLUTION_API_KEY)
+        self.assertEqual(kwargs['timeout'], (3.05, 7.0))
+        self.assertFalse(kwargs['allow_redirects'])
+        self.http.assert_called_once()
+
+    def test_documento_invalido_ou_nome_com_caminho_nao_faz_requisicao(self):
+        for documento, nome, legenda in (
+            (b'HTML ou arquivo incorreto', 'documento.pdf', ''),
+            ('https://example.invalid/privado.pdf', 'documento.pdf', ''),
+            (b'%PDF-1.7', '../documento.pdf', ''),
+            (b'%PDF-1.7', 'documento.pdf\r\nheader', ''),
+            (b'%PDF-1.7', 'documento.pdf', 'x' * 1025),
+            (b'%PDF-' + b'x' * (8 * 1024 * 1024), 'documento.pdf', ''),
+        ):
+            with self.subTest(nome=nome):
+                with self.assertRaises(EvolutionError):
+                    EvolutionClient().enviar_documento(self.nome, '5511999990001', documento, nome, legenda)
+        self.http.assert_not_called()
+
+    def test_timeout_documento_nao_reenvia_pdf_automaticamente(self):
+        self.http.side_effect = requests.exceptions.Timeout('CONTEUDO-PRIVADO-DO-PROVIDER')
+        with self.assertRaises(EvolutionError) as recebido:
+            EvolutionClient().enviar_documento(
+                self.nome, '5511999990001', b'%PDF-1.7 ficticio', 'documento.pdf', 'Solicitação',
+            )
         self.assert_erro_seguro(recebido.exception, codigo='timeout')
         self.http.assert_called_once()

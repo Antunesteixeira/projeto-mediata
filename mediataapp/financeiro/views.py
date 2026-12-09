@@ -65,6 +65,8 @@ def _render_index(request, *, manual_form=None):
             rota_edicao,
             kwargs={'pk': linha['origem_id']},
         ) + (f'?{consulta_edicao}' if consulta_edicao else '')
+    from .solicitacao_views import adicionar_acoes_solicitacao
+    adicionar_acoes_solicitacao(page.object_list, request.user, consulta_edicao)
     novo_lancamento_url = reverse('financeiro:novo-lancamento')
     if consulta_edicao:
         novo_lancamento_url += f'?{consulta_edicao}'

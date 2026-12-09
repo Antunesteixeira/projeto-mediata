@@ -1,0 +1,30 @@
+{% extends '_layout/base.html' %}
+{% load static %}
+{% block title %}WhatsApp · {{ solicitacao.numero }}{% endblock %}
+{% block body_class %}has-financeiro{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'mediata/financeiro.css' %}">
+<link rel="stylesheet" href="{% static 'mediata/solicitacao-pagamento.css' %}">
+<link rel="stylesheet" href="{% static 'mediata/solicitacao-whatsapp.css' %}">
+{% endblock %}
+{% block conteudo %}
+<div class="app-page finance-page payment-request-page payment-wa-page">
+    <header class="app-page-header flex-wrap"><div><div class="finance-eyebrow">{{ solicitacao.numero }} · WHATSAPP</div><h1 class="app-page-title">Enviar solicitação por WhatsApp</h1><p class="app-page-description">Confira o favorecido, a mensagem e o PDF antes de confirmar.</p></div><div class="app-page-actions"><a class="btn btn-outline-secondary" href="{{ url_voltar }}"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Voltar à solicitação</a></div></header>
+    <section class="card"><div class="card-body">
+        {% if erro_mensagem %}<div class="payment-wa-result is-error" role="alert"><strong>Não foi possível preparar o envio</strong><p>{{ erro_mensagem }}</p></div>{% endif %}
+        {% if resultado %}
+        <div class="payment-wa-result{% if resultado.ok %} is-success{% elif resultado.estado == 'incerto' or resultado.estado == 'processando' %} is-warning{% else %} is-error{% endif %}" role="status"><strong>{% if resultado.ok %}Envio aceito pelo serviço{% elif resultado.estado == 'incerto' %}Não foi possível confirmar o resultado{% elif resultado.estado == 'processando' %}Envio em processamento{% else %}Solicitação não enviada{% endif %}</strong><p>{{ resultado.mensagem }}</p>{% if resultado.ok %}<p>A aceitação pelo serviço ainda não confirma entrega ou leitura pelo destinatário.</p>{% elif resultado.estado == 'incerto' %}<p>Confira a conversa no WhatsApp da empresa antes de preparar outra tentativa.</p>{% endif %}</div>
+        {% endif %}
+        {% if previa and previa.ok %}
+        <p class="payment-wa-intro">O envio usa o WhatsApp da empresa <strong>{{ solicitacao.dados.empresa.nome }}</strong> e o telefone cadastrado do favorecido informado.</p>
+        <div class="payment-wa-recipient"><span class="payment-wa-recipient-icon"><i class="bi bi-person-check" aria-hidden="true"></i></span><div><span>Colaborador / favorecido destinatário</span><strong>{{ previa.destinatario.nome }}</strong><small>{{ previa.destinatario.telefone_mascarado }}</small></div></div>
+        <div class="payment-wa-message-heading"><h2>Prévia da mensagem</h2><span><i class="bi bi-chat-text" aria-hidden="true"></i>WhatsApp</span></div>
+        <pre class="payment-wa-message">{{ previa.mensagem }}</pre>
+        <div class="payment-wa-attachment"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i><div><span>PDF anexado</span><strong>{{ previa.arquivo_nome }}</strong><small>Solicitação com os dados preservados na emissão.</small></div></div>
+        {% if previa.ultimo_envio %}<div class="payment-wa-last"><div><span>Último envio</span><strong>{% if previa.ultimo_envio.estado == 'aceito' %}Aceito pelo serviço{% elif previa.ultimo_envio.estado == 'processando' %}Em processamento{% elif previa.ultimo_envio.estado == 'incerto' %}Verificação necessária{% else %}Não enviado{% endif %}</strong></div><p>{{ previa.ultimo_envio.usuario }}</p><p>{{ previa.ultimo_envio.mensagem }}</p></div>{% endif %}
+        {% if previa.ultimo_envio.estado == 'incerto' %}<p class="payment-wa-page-review">Confira a conversa no WhatsApp da empresa antes de confirmar outra tentativa.</p>{% endif %}
+        <form method="post" action="{% url 'financeiro:solicitacao-whatsapp-enviar' key=solicitacao.key %}" class="payment-wa-page-actions">{% csrf_token %}<input type="hidden" name="apresentacao" value="pagina"><input type="hidden" name="confirmacao" value="{{ previa.confirmacao }}"><a href="{{ url_voltar }}" class="btn btn-outline-secondary">Cancelar</a><button type="submit" class="btn payment-wa-confirm"{% if previa.ultimo_envio.estado == 'processando' %} disabled{% endif %}><i class="bi bi-whatsapp" aria-hidden="true"></i>Confirmar envio</button></form>
+        {% elif pode_revisar %}<div class="payment-wa-page-actions"><a class="btn btn-outline-primary" href="{% url 'financeiro:solicitacao-whatsapp-previa' key=solicitacao.key %}?apresentacao=pagina"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Revisar prévia</a></div>{% endif %}
+    </div></section>
+</div>
+{% endblock %}

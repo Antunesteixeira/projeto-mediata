@@ -1,0 +1,18 @@
+{% extends '_layout/base.html' %}
+{% load static %}
+{% block title %}Solicitar pagamento | Mediata{% endblock %}
+{% block body_class %}has-financeiro{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'mediata/financeiro.css' %}">
+<link rel="stylesheet" href="{% static 'mediata/solicitacao-pagamento.css' %}">
+{% endblock %}
+{% block conteudo %}
+<div class="app-page finance-page payment-request-page">
+    <header class="app-page-header flex-wrap">
+        <div><div class="finance-eyebrow">FINANCEIRO · SOLICITAÇÃO</div><h1 class="app-page-title">Solicitar pagamento</h1><p class="app-page-description">Confira o favorecido e os dados de pagamento antes de emitir o documento.</p></div>
+        <div class="app-page-actions mw-100"><a href="{{ voltar_url }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Voltar ao financeiro</a></div>
+    </header>
+    <section class="card payment-request-form-card"><div class="card-body">{% include 'financeiro/_solicitacao_campos.html' %}</div></section>
+</div>
+{% endblock %}
+{% block extra_js %}<script src="{% static 'mediata/solicitacao-pagamento.js' %}" defer></script>{% endblock %}

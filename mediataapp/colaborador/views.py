@@ -6,6 +6,7 @@ from django.contrib.auth.decorators import login_required
 from usuarios.forms import CustomUserCreationForm
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import ProtectedError
 from clientes.forms import salvar_form_empresa
 from django.views.decorators.http import require_POST
 from core.tenancy import (
@@ -120,8 +121,12 @@ def deletar_colaborador(request, colaborador_id):
     colaborador = get_object_or_404(dados_da_empresa(request.user, Colaborador.objects.all()), pk=colaborador_id)
     if request.method == "POST":
         nome = str(colaborador)  # ou cliente.nome, conforme seu modelo
-        colaborador.delete()
-        messages.success(request, f"Colaborador '{nome}' deletado com sucesso.")
+        try:
+            colaborador.delete()
+        except ProtectedError:
+            messages.error(request, 'Este colaborador possui histórico de solicitações de pagamento. Desative o cadastro para preservar os registros.')
+        else:
+            messages.success(request, f"Colaborador '{nome}' deletado com sucesso.")
         return redirect('lista_colaboradores')  # ajuste para a rota da lista de clientes
 
 # views.py
