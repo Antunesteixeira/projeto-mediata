@@ -81,6 +81,13 @@
             font-size: 1.25rem;
             color: var(--gray);
         }
+        .hero-photo {
+            display: block;
+            width: 100%;
+            max-width: 440px;
+            height: auto;
+            margin-inline: auto;
+        }
         .feature-icon {
             width: 4rem;
             height: 4rem;
@@ -191,6 +198,9 @@
             .hero .lead {
                 font-size: 1rem;
             }
+            .hero-photo {
+                max-width: 340px;
+            }
         }
     </style>
 </head>
@@ -209,7 +219,6 @@
                 <ul class="navbar-nav ms-auto mb-2 mb-lg-0">
                     <li class="nav-item"><a class="nav-link" href="#features">Recursos</a></li>
                     <li class="nav-item"><a class="nav-link" href="#how-it-works">Como funciona</a></li>
-                    <li class="nav-item"><a class="nav-link" href="#pricing">Planos</a></li>
                     <li class="nav-item"><a class="nav-link" href="#contact">Contato</a></li>
                 </ul>
                 <a href="{% url 'login' %}" class="btn btn-outline-primary ms-lg-3">Entrar</a>
@@ -222,15 +231,13 @@
         <div class="container px-4">
             <div class="row align-items-center g-5">
                 <div class="col-lg-6">
-                    <h1 class="mb-4">A MEDIATA NORDESTE <span class="text-primary">é uma empresa especializada em manutenção predial, facilities e Field Service, dedicada ao atendimento de empresas públicas e privadas.</span></h1>
+                    <h1 class="mb-4">A MEDIATA NORDESTE <span class="text-primary">transforma a gestão de manutenção predial por meio da tecnologia. Unimos excelência operacional a um sistema próprio e inteligente, desenvolvido para conectar o prestador ou  técnico local mais próximo às demandas da sua empresa.</span></h1>
                     <p class="lead mb-4">Automatize seu fluxo de trabalho, controle SLA, emita notas fiscais e tenha total visibilidade financeira. Tudo em uma única plataforma.</p>
                     <div class="d-flex flex-wrap gap-3">
-                        <a href="https://docs.google.com/forms/d/1Le4a0KlqJzNEXrvsWUHE0NHloXuh9R4nk5h4IANZ_4Q/edit" class="btn btn-primary btn-lg px-4">Solicitar demonstração</a>
-                        <a href="#pricing" class="btn btn-outline-secondary btn-lg px-4">Ver planos</a>
                     </div>
                 </div>
                 <div class="col-lg-6 text-center">
-                    <img src="{% static 'img/dashboard-preview.jpg' %}" alt="Dashboard Mediata" class="img-fluid rounded-3 shadow-lg" style="max-width: 100%;">
+                    <img src="{% static 'mediata/images/equipe-mediata.jpg' %}" alt="Profissional da Mediata com capacete e prancheta" class="img-fluid hero-photo rounded-3 shadow-lg" width="719" height="960" fetchpriority="high" decoding="async">
                 </div>
             </div>
         </div>
@@ -302,11 +309,11 @@
         </div>
     </section>
 
-    <!-- Testimonials -->
+    <!-- Testimonials
     <section class="py-5">
         <div class="container px-4">
             <div class="text-center mb-5">
-                <h2 class="display-5 fw-bold">O que dizem nossos clientes</h2>
+                <h2 class="display-5 fw-bold">Alguns de nossos clientes satisfeitos.</h2>
                 <p class="lead text-muted">Quem já utiliza a Mediata recomenda.</p>
             </div>
             <div class="row g-4">
@@ -349,8 +356,9 @@
             </div>
         </div>
     </section>
+    -->
 
-    <!-- Pricing -->
+    <!-- Pricing
     <section id="pricing" class="py-5 bg-light">
         <div class="container px-4">
             <div class="text-center mb-5">
@@ -416,15 +424,15 @@
             </div>
         </div>
     </section>
+    -->
 
     <!-- Contact / CTA -->
     <section id="contact" class="py-5 bg-gradient-primary text-white">
         <div class="container px-4 text-center">
-            <h2 class="display-5 fw-bold mb-4">Pronto para transformar a gestão de serviços?</h2>
+            <h2 class="display-5 fw-bold mb-4">Sua operação não pode parar. Garantimos o suporte que sua empresa precisa em manutenção predial.</h2>
             <p class="lead mb-4">Entre em contato conosco e descubra como a Mediata pode ajudar seu negócio.</p>
             <div class="d-flex flex-wrap gap-3 justify-content-center">
                 <a href="https://wa.me/5586994815923" class="btn btn-light btn-lg px-4" target="_blank"><i class="bi bi-whatsapp me-2"></i> WhatsApp</a>
-                <a href="mailto:mediata.nordeste@gmail.com" class="btn btn-outline-light btn-lg px-4"><i class="bi bi-envelope me-2"></i> E-mail</a>
             </div>
         </div>
     </section>
@@ -441,7 +449,6 @@
                     <h6 class="text-white mb-3">Produto</h6>
                     <ul class="list-unstyled small">
                         <li class="mb-2"><a href="#features">Recursos</a></li>
-                        <li class="mb-2"><a href="#pricing">Planos</a></li>
                         <li class="mb-2"><a href="#">Segurança</a></li>
                     </ul>
                 </div>
@@ -456,6 +463,7 @@
                 <div class="col-md-4">
                     <h6 class="text-white mb-3">Fale conosco</h6>
                     <p class="small mb-1"><i class="bi bi-telephone me-2"></i> (86) 99481-5923</p>
+                    <p class="small mb-1"><i class="bi bi-telephone me-2"></i> (98) 98477-8810</p>
                     <p class="small"><i class="bi bi-envelope me-2"></i> mediata.nordeste@gmail.com</p>
                     <div class="d-flex gap-3 mt-3">
                         <a href="#" class="text-white-50"><i class="bi bi-facebook fs-5"></i></a>
